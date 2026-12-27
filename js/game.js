@@ -4,12 +4,14 @@
   var N = Engine.N, CELL = 129, OFF = 68, SIZE = N * CELL + OFF * 2, GOAL = 8000, GEM = 132, sharp = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * (window.devicePixelRatio || 1) > 1.3, FRAMES = 20;
   var COL = ['#ff2d55', '#ff9a1f', '#ffe14a', '#2fe36a', '#3d8bff', '#c04dff', '#eaf4ff', '#ff7de0'];
   var CALLS = [null, null, null, ['Good!', 'good', ''], ['Excellent!', 'excellent', ''], ['Awesome!', 'awesome', 't2'], ['Spectacular!', 'spectacular', 't2'], ['Extraordinary!', 'extraordinary', 't3'], ['Unbelievable!', 'unbelievable', 't3']];
+  var PLACES = Scene.PLACES, START_TIP = 'Swap two neighbours to line up three.';
+  var TEACH = { flame: 'Flame gem: match it to blow up the gems around it.', star: 'Star gem: match it to clear its row and column.', prism: 'Prism: swap it with any gem to clear all of that colour.' };
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), board = $('board'), g = board.getContext('2d'), wrap = $('boardWrap');
   var engine = new Engine({ goal: GOAL }), store = load(), players = new Players(store);
   var gems = new Image(), white = [], glow = [], spark;
   var sprites = {}, parts = [], rings = [], beams = [], pops = [], timers = [], tweens = [];
-  var mode = 'title', busy = false, sel = null, hover = null, down = null, queued = null, hint = null, idle = 0, shake = 0, now = 0, dirty = true, shown = 0, taught = {}, fireworks = 0;
+  var mode = 'title', busy = false, sel = null, hover = null, down = null, queued = null, hint = null, idle = 0, shake = 0, now = 0, dirty = true, shown = 0, taught = {}, fireworks = 0, tipLeft = 0, target = 0, bestWas = 0;
   var scale = 1, quality = store.quality, slow = 0, slowFor = 0, tick = 0;
 
   function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1, players: null, who: null, scores: null }, k; try { var o = JSON.parse(localStorage.getItem('dodoGems') || localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
@@ -58,7 +60,7 @@
     var a = Math.PI * (1 - Math.max(.035, Math.min(1.03, p)));
     $('sun').style.transform = 'translate(' + (Scene.CX + Math.cos(a) * Scene.RX) + 'px,' + (Scene.HORIZON - Math.sin(a) * Scene.RY) + 'px)';
   }
-  var dayShown = 0;
+  var dayShown = 0, scenery = -1;
 
   /* ---------- layout ---------- */
   // The stage is always at least 1920x1080 units and stretches to fill whatever window the TV browser gives us:
@@ -70,8 +72,8 @@
     stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = 'scale(' + scale + ')';
     $('world').style.transform = 'translate(0,' + Math.max(H - 1080 * k, Math.min(0, top + Scene.HORIZON * (1 - k))) + 'px) scale(' + k + ')';
     put('hud', 84, top + 66); put('title', W - 960, top + 150); put('boardWrap', W - 24 - N * CELL - OFF, top + 24 - OFF);
-    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 185);
-    put('who', (W - 800) / 2, top + 90); put('edit', (W - 1000) / 2, top + 130); put('scores', (W - 1100) / 2, top + 90);
+    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 160);
+    put('who', (W - 800) / 2, top + 90); put('edit', (W - 1000) / 2, top + 130); put('scores', (W - 1100) / 2, top + 90); put('places', (W - 1100) / 2, top + 200); put('dodo', 606, top + 822);
     sizeBoard();
   }
   function sizeBoard() { var s = Math.round(SIZE * Math.min(2, scale * Math.min(2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
@@ -118,13 +120,19 @@
     }
     Sound.played(); var me = players.me(); me.best = Math.max(me.best, engine.score);
     // a finished game is banked now, so switching the TV off during the last animation can't lose it
-    if (engine.progress >= GOAL || !engine.findMoves().length) place = players.bank(engine, GOAL); else me.game = engine.save();
+    target = engine.score;
+    if (engine.progress >= GOAL) {
+      var extra = engine.finale(); if (extra.length) extra[0].finale = true; extra.forEach(function (s) { s.extra = true; }); steps = steps.concat(extra);
+      opened = me.open < PLACES.length && me.place === me.open - 1 ? PLACES[me.open++] : ''; rank = players.bank(engine, GOAL);
+    } else if (!engine.findMoves().length && engine.shuffled) rank = players.bank(engine, GOAL); else me.game = engine.save();
     persist();
-    if (engine.moves > 2) $('tip').className = '';
+    if (engine.moves > 2 && tipLeft <= 0) $('tip').className = '';
     tween(A, { x: b.c, y: b.r }, .15); tween(B, { x: a.c, y: a.r }, .15, out, function () { act(steps, 0); });
   }
   function act(steps, i) {
     var s = steps[i], wait = 0, n; if (!s) return settle(); n = s.cascade;
+    if (s.finale) { s.finale = false; Sound.fx('forge'); Sound.heat(1.5); call('Nightfall!', 't2'); dodo('hop'); after(1, function () { act(steps, i); }); return; }
+    if (s.extra) target += s.points;
     var into = {};
     s.made.forEach(function (m) { m.from.forEach(function (f) { into[f.r * N + f.c] = m; }); });
     Sound.fx('match' + Math.min(9, n - 1 + (s.cleared.length > 6 ? 1 : 0)));
@@ -141,9 +149,10 @@
       });
       wait = Math.max(wait, d + .2);
     });
+    if (n >= 4 || s.blasts.length > 2) dodo('hop');
     s.made.forEach(function (m) { after(wait - .02, function () {
       var sp = sprite(m.gem, m.r, m.c); sp.s = .3; sp.w = 1; tween(sp, { s: 1, w: 0 }, .32, back); ring(m.c, m.r, m.gem.c, 1.5); Sound.fx('forge');
-      if (!taught[m.gem.s]) { taught[m.gem.s] = 1; Sound.say(m.gem.s); call({ flame: 'Flame gem', star: 'Star gem', prism: 'Prism' }[m.gem.s], 'small'); }
+      if (!taught[m.gem.s]) { taught[m.gem.s] = 1; Sound.say(m.gem.s); call({ flame: 'Flame gem', star: 'Star gem', prism: 'Prism' }[m.gem.s], 'small'); tip(TEACH[m.gem.s], 9); }
     }); });
     var tier = Math.min(8, n + Math.floor(s.cleared.length / 14)), k = CALLS[tier];
     if (k && (i === steps.length - 1 || s.cleared.length > 14 || n > 4) || k && s.blasts.length > 1) after(.12, function () { call(k[0], k[2]); Sound.say(k[1]); });
@@ -162,28 +171,39 @@
   }
   function settle() {
     if (engine.progress >= GOAL) return win();
-    if (!engine.findMoves().length) { after(.5, lose); return; }
+    if (!engine.findMoves().length) { if (!engine.shuffle()) { after(.5, lose); return; } return shuffled(); }
     busy = false; next();
   }
+  function shuffled() {
+    players.me().game = engine.save(); persist(); busy = true; queued = null;
+    call('No moves. Shuffle!', 'small'); tip('You get one shuffle in each game.', 7); Sound.fx('prism', .7);
+    after(.7, function () { engine._each(function (gem, r, c) { tween(sprites[gem.id], { x: c, y: r }, .7, out); }); });
+    after(1.6, function () { sel = null; busy = false; next(); });
+  }
+  function tip(text, sec) { $('tip').textContent = text; $('tip').className = 'on'; tipLeft = sec; }
+  function dodo(cls) { var e = $('dodo'); e.className = ''; void e.offsetWidth; e.className = cls; }
   function next() { if (queued && mode === 'play') { var q = queued; queued = null; press(q); } }
 
   /* ---------- screens ---------- */
   function show(id, on) { var e = $(id); e.className = e.className.replace(/ ?\bon\b/, '') + (on ? ' on' : ''); }
-  function best() { var me = players.me(); $('best').textContent = me.name + (me.best ? ', best ' + num(me.best) : ''); }
-  function placed() { return place && place <= ROWS ? ' Number ' + place + ' in the top scores.' : ''; }
+  function best() { var me = players.me(); $('best').textContent = me.name + (Math.max(bestWas, target) ? ', best ' + num(Math.max(bestWas, target)) : ''); }
+  function placed() { return rank && rank <= ROWS ? ' Number ' + rank + ' in the top scores.' : ''; }
   function clearAll() { timers = []; tweens = []; parts = []; rings = []; beams = []; pops = []; sel = hint = queued = down = null; shake = 0; }
-  function start(resume) {
-    var me = players.me(); if (!me) return who(function () { start(true); });
+  // Continues the saved game, or starts one: straight away at Le Morne until there is a choice of places.
+  function play() { var me = players.me(); if (!me) return who(play); if (me.game) start(true); else if (me.open > 1) places(); else start(false, 0); }
+  function start(resume, where) {
+    var me = players.me();
     Sound.unlock(); clearAll(); closeAll();
-    if (!(resume && me.game && engine.load(me.game))) { if (me.game) players.bank(me.game, GOAL); engine.reset(); persist(); taught = {}; }
-    fireworks = 0; $('boardBg').style.opacity = 1; stage.className = ''; mode = 'play'; busy = true; idle = 0; shown = engine.score; dayShown = engine.progress / GOAL; setDay(dayShown); $('score').textContent = num(shown); best();
-    $('tip').className = engine.moves < 3 ? 'on' : ''; deal(true);
-    after(.5, function () { Sound.say('welcome', true); Sound.played(); }); after(1.15, function () { busy = false; });
+    if (!(resume && me.game && engine.load(me.game))) { if (me.game) players.bank(me.game, GOAL); if (where !== undefined) me.place = where; engine.reset(); persist(); taught = {}; }
+    setPlace(me.place);
+    fireworks = 0; dodo(''); $('boardBg').style.opacity = 1; stage.className = ''; mode = 'play'; busy = true; idle = 0; shown = target = engine.score; bestWas = me.best; dayShown = engine.progress / GOAL; setDay(dayShown); $('score').textContent = num(shown); best();
+    tip(START_TIP, 0); if (engine.moves >= 3) $('tip').className = ''; deal(true);
+    after(.5, function () { if (!me.place) Sound.say('welcome', true); Sound.played(); }); after(1.15, settle);
   }
   function title() {
-    var me = players.me(), game = me ? me.game : store.game; clearAll(); mode = 'title'; stage.className = 'at-title'; closeAll();
+    var me = players.me(), game = me ? me.game : store.game; clearAll(); mode = 'title'; stage.className = 'at-title'; closeAll(); asked = false; dodo(''); setPlace(me ? me.place : 0);
     $('intro').textContent = me ? 'Playing as ' + me.name + (me.best ? '. Your best is ' + num(me.best) + '.' : '. Fill the sky from sunrise to nightfall.') : 'A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.';
-    $('bPlay').textContent = game ? 'Continue' : 'Play'; $('bPlay').disabled = false; $('bWho').style.display = store.players.length ? 'inline-block' : 'none'; $('bNew').style.display = me && game ? 'inline-block' : 'none';
+    $('bPlay').textContent = game ? 'Continue' : 'Play'; $('bPlay').disabled = false; $('bNew').textContent = 'Start again'; $('bWho').style.display = store.players.length ? 'inline-block' : 'none'; $('bNew').style.display = me && game ? 'inline-block' : 'none';
   }
   function menu(on) { if (on && mode !== 'play') return; mode = on ? 'menu' : 'play'; show('menu', on); show('veil', on); }
   function lose() {
@@ -194,23 +214,24 @@
     after(1.5, function () { show('veil', true); show('over', true); });
   }
   function win() {
-    var record = engine.score >= players.me().best, k; mode = 'won'; stage.className = 'won-now'; $('tip').className = ''; Sound.fx('win'); Sound.heat(1.5); Sound.say('complete', true);
+    var record = engine.score >= players.me().best, k; mode = 'won'; target = engine.score; stage.className = 'won-now'; dodo('dance'); $('tip').className = ''; Sound.fx('win'); Sound.heat(1.5); Sound.say('complete', true);
     for (k in sprites) (function (s) { after(s.x * .05 + (7 - s.y) * .04, function () { shards(s.x, s.y, s.gem.c, 5, 700); tween(s, { s: 0, y: s.y - 1 }, .25); }); })(sprites[k]);
     after(.7, function () { $('boardBg').style.opacity = 0; fireworks = 1; });
-    $('wonScore').textContent = num(engine.score); $('wonText').textContent = engine.moves + ' moves, with a best chain of ' + engine.bestCascade + '.' + (record ? ' That is your best score so far.' : '') + placed();
+    $('wonScore').textContent = num(engine.score); $('wonText').textContent = engine.moves + ' moves, nightfall bonus ' + num(engine.bonus) + '.' + (record && rank !== 1 ? ' Your best so far.' : '') + placed() + (opened ? ' ' + opened + ' is now open!' : '');
     after(3.4, function () { show('won', true); if (record) Sound.say('best', true); });
   }
 
   /* ---------- players and top scores ---------- */
-  var ROWS = 7, place = 0, panel = null, under = null, picked = null, editing = null, typed = '', sure = false;
-  function closeAll() { ['menu', 'over', 'won', 'veil', 'who', 'edit', 'scores'].forEach(function (x) { show(x, false); }); panel = under = null; }
+  var ROWS = 7, rank = 0, opened = '', asked = false, drawn = false, panel = null, under = null, picked = null, editing = null, typed = '', sure = false;
+  function closeAll() { ['menu', 'over', 'won', 'veil', 'who', 'edit', 'scores', 'places'].forEach(function (x) { show(x, false); }); panel = under = null; }
   // A panel covers the title, or stands in for the end-of-game card until it is closed.
   function open(id) {
     if (!panel) under = mode === 'over' || mode === 'won' ? mode : null;
     if (under) show(under, false); if (panel) show(panel, false);
+    if (under === 'won') dodo('');
     panel = id; show('veil', true); show(id, true);
   }
-  function close() { var u = under; if (panel) show(panel, false); panel = under = null; if (u) { show(u, true); show('veil', u === 'over'); } else title(); }
+  function close() { var u = under; if (panel) show(panel, false); panel = under = null; if (u) { if (u === 'won') dodo('dance'); show(u, true); show('veil', u === 'over'); } else title(); }
   function el(tag, cls, text, to) { var e = document.createElement(tag); e.className = cls; e.textContent = text; to.appendChild(e); return e; }
   function click(e, f) { e.addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); return e; }
   function who(then) {
@@ -242,10 +263,26 @@
     store.scores.slice(0, ROWS).forEach(function (x, i) {
       var row = el('div', 'line' + (x === players.last ? ' now' : ''), '', box), p = players.get(x.who);
       el('i', '', i + 1, row); el('b', '', p ? p.name : '', row); el('strong', '', num(x.score), row);
-      el('span', '', x.day === undefined ? '' : x.day >= 1 ? 'Nightfall, ' + x.moves + ' moves' : Math.floor(x.day * 100) + '% of the day', row);
+      el('span', '', x.day === undefined ? '' : PLACES[x.place || 0] + ', ' + (x.day >= 1 ? x.moves + ' moves' : Math.floor(x.day * 100) + '% of the day'), row);
     });
     if (!store.scores.length) el('p', '', 'No scores yet. Finish a game and it goes here.', box);
     open('scores');
+  }
+  function places() {
+    if (!drawn) { drawn = true; PLACES.forEach(function (name, i) {
+      var b = el('button', 'place', '', $('placeList')), c = canvas(480, 270); b.appendChild(c); el('span', '', name, b); Scene.paint(c, i ? 2 : 3, i);
+      click(b, function () { start(false, i); });
+    }); }
+    open('places');
+  }
+  // The scenery is painted ahead for all five times of day, the one on show first.
+  function setPlace(i) {
+    if (i === scenery) return; scenery = i;
+    $('placeName').textContent = $('cardName').textContent = PLACES[i]; $('boat').style.display = i ? 'none' : 'block';
+    var n = 0, p = mode === 'title' ? .8 : engine.progress / GOAL, first = 0; while (first < 3 && p >= STOPS[first + 1]) first++;
+    Scene.paint(skies[first], first, i); Scene.paint(skies[first + 1], first + 1, i);
+    [0, 1, 2, 3, 4].forEach(function (k) { if (k !== first && k !== first + 1) setTimeout(function () { if (scenery === i) Scene.paint(skies[k], k, i); }, 60 * ++n); });
+    setTimeout(function () { if (scenery === i) Scene.paint($('postcard'), 3, i); }, 300);
   }
   'QWERTYUIOP/ASDFGHJKL/ZXCVBNM'.split('/').forEach(function (r) { var row = el('div', 'keys', '', $('keys')); r.split('').forEach(function (k) { click(el('button', 'key', k, row), function () { type(k); }); }); });
 
@@ -269,8 +306,9 @@
   function tap(id, f) { $(id).addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); }
   function giveHint() { if (busy || mode !== 'play') return; var m = engine.findMoves(); hint = m[Math.floor(Math.random() * m.length)]; idle = 0; Sound.fx('hint'); }
   function full() { var d = document, e = d.documentElement; if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else { var f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) { var p = f.call(e); if (p && p.catch) p.catch(function () {}); } } }
-  tap('bPlay', function () { start(true); }); tap('bNew', function () { start(false); }); tap('bFull', full); tap('bHint', giveHint); tap('bMenu', function () { menu(true); }); tap('bWho', function () { who(title); }); tap('bScores', scores); tap('bWhoBack', close); tap('bScoresBack', close); tap('bAdd', function () { edit(null); }); tap('bSave', save); tap('bRemove', remove); tap('bEditBack', leaveEdit); tap('bSpace', function () { type(' '); }); tap('bDel', function () { type('del'); });
-  each('.swap', function (b) { click(b, function () { who(function () { start(true); }); }); }); each('.top', function (b) { click(b, scores); });
+  tap('bPlay', play); tap('bPlaces', places); tap('bPlacesBack', close);
+  tap('bNew', function () { if (!asked) { asked = true; $('bNew').textContent = 'Are you sure?'; return; } if (players.me().open > 1) places(); else start(false); }); tap('bFull', full); tap('bHint', giveHint); tap('bMenu', function () { menu(true); }); tap('bWho', function () { who(title); }); tap('bScores', scores); tap('bWhoBack', close); tap('bScoresBack', close); tap('bAdd', function () { edit(null); }); tap('bSave', save); tap('bRemove', remove); tap('bEditBack', leaveEdit); tap('bSpace', function () { type(' '); }); tap('bDel', function () { type('del'); });
+  each('.swap', function (b) { click(b, function () { who(function () { under = null; play(); }); }); }); each('.top', function (b) { click(b, scores); });
   tap('bBack', function () { menu(false); }); tap('bQuit', title);
   each('.again', function (b) { b.addEventListener('click', function () { Sound.fx('click'); start(false); }); });
   each('.toggle', function (b) { var k = b.getAttribute('data-k'); function set() { b.className = 'toggle' + (store[k] ? '' : ' off'); Sound.set(k, store[k]); } set(); b.addEventListener('click', function () { store[k] = !store[k]; set(); persist(); Sound.fx('click'); }); });
@@ -340,8 +378,9 @@
     for (i = 0; i < tweens.length; i++) { o = tweens[i]; u = Math.min(1, (now - o.s) / o.t); var e = o.ease(u); for (k in o.to) o.o[k] = o.from[k] + (o.to[k] - o.from[k]) * e; if (u >= 1) { tweens.splice(i--, 1); if (o.done) o.done(); } }
     if (mode === 'title') { dayShown += (.8 - dayShown) * Math.min(1, dt * 1.5); if (tick % 6 === 0) setDay(dayShown); return; }
     if (fireworks) rocket(dt);
-    if (shown < engine.score) { shown = Math.min(engine.score, shown + Math.max(2, (engine.score - shown) * dt * 5)); $('score').textContent = num(shown); best(); }
+    if (shown < target) { shown = Math.min(target, shown + Math.max(2, (target - shown) * dt * 5)); $('score').textContent = num(shown); best(); }
     var p = engine.progress / GOAL; if (Math.abs(p - dayShown) > .0008) { dayShown += (p - dayShown) * Math.min(1, dt * 2); if (tick % 3 === 0) setDay(dayShown); }
+    if (tipLeft > 0 && mode === 'play' && !busy) { tipLeft -= dt; if (tipLeft <= 0) $('tip').className = ''; }
     if (mode === 'play' && !busy) { idle += dt; if (idle > 12 && !hint) { giveHint(); } }
     if (sel) { o = sprites[engine.at(sel.r, sel.c).id]; if (o) o.spin += dt * 16; }
     for (k in sprites) { o = sprites[k]; if (!hint && !tweens.length && o.s !== 1 && mode === 'play') { o.s = 1; dirty = true; } if (o.spin && !(sel && engine.at(sel.r, sel.c).id === o.gem.id)) { o.spin = 0; dirty = true; } }
@@ -354,8 +393,7 @@
   /* ---------- begin ---------- */
   function boot() {
     GEM = gems.width / FRAMES; prepare(); paintBoard(); if (sharp) each('.sky', function (c) { c.width = 2560; c.height = 1440; }); paintPath(); Scene.boat($('boat'));
-    each('.cloud', Scene.cloud); resize(); Scene.paint($('postcard'), 3); Scene.paint(skies[2], 2); Scene.paint(skies[3], 3); dayShown = .8; setDay(.8);
-    [0, 1, 4].forEach(function (i, n) { setTimeout(function () { Scene.paint(skies[i], i); }, 60 * n + 60); });
+    each('.cloud', Scene.cloud); Scene.dodo($('dodo')); resize(); dayShown = .8; setDay(.8);
     title(); requestAnimationFrame(frame);
   }
   Sound.load(); gems.onload = boot; gems.src = sharp ? 'assets/gems-4k.png' : 'assets/gems.png';

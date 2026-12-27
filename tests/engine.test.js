@@ -76,3 +76,23 @@ test('falls describe exactly where every gem ends up, over whole games', () => {
     }
   }
 });
+test('a stuck board is shuffled once, keeping its gems', () => {
+  for (let i = 0; i < 50; i++) {
+    const e = new Engine({ rng: rng(i) }), ids = b => b.g.flat().map(x => x.id).sort((a, c) => a - c).join();
+    e.g[3][3].s = 'flame'; const before = ids(e);
+    assert.equal(e.shuffle(), true); assert.equal(ids(e), before); assert.equal(e._runs().length, 0); assert.ok(e.findMoves().length >= 3);
+    assert.equal(e.g.flat().filter(x => x.s === 'flame').length, 1);
+    const f = new Engine(); f.load(JSON.parse(JSON.stringify(e.save()))); assert.equal(f.shuffle(), false);
+  }
+});
+test('gems that cannot make a move get new colours in a shuffle', () => {
+  const e = new Engine({ rng: rng(1) }); let n = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) e.g[r][c].c = n++ < 2 ? 1 : 0;
+  assert.ok(e.shuffle()); assert.ok(e.findMoves().length >= 3);
+});
+test('the finale fires every power gem and pays for unused moves', () => {
+  const e = board([[2, 2, 1, 'flame'], [5, 5, 2, 'star'], [6, 1, 7, 'prism']]); e.moves = 60; e.score = 8000;
+  const s = e.finale(); assert.ok(s.length); assert.ok(s[0].blasts.length >= 3); assert.ok(full(e));
+  assert.ok(e.bonus > 3000); assert.equal(e.score, 8000 + e.bonus);
+  const q = board([]); q.moves = 130; assert.equal(q.finale().length, 0); assert.equal(q.bonus, 0);
+});

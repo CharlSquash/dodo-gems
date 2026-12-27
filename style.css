@@ -20,11 +20,11 @@ body { font: 500 32px/1.3 Spartan, sans-serif; color: #fff3d6; -webkit-user-sele
 @keyframes sail { from { transform: translateX(-140px); } to { transform: translateX(1930px); } }
 
 h1, h2, h3, #score, .sum, #call, button { font-weight: 800; }
-#hud { left: 84px; top: 66px; width: 740px; transition: opacity .5s; text-shadow: 3px 3px 0 #2a1b3a, -2px 2px 0 #2a1b3a, 2px -2px 0 #2a1b3a, -2px -2px 0 #2a1b3a, 0 6px 0 rgba(20, 8, 40, .45); }
+#hud { left: 84px; top: 66px; width: 740px; height: 956px; transition: opacity .5s; text-shadow: 3px 3px 0 #2a1b3a, -2px 2px 0 #2a1b3a, 2px -2px 0 #2a1b3a, -2px -2px 0 #2a1b3a, 0 6px 0 rgba(20, 8, 40, .45); }
 h2 { font-size: 104px; line-height: 1; letter-spacing: -3px; }
 #score { font-size: 84px; line-height: 1.1; margin-top: 10px; color: #ffd772; }
-#best { font-size: 32px; }
-#tip { position: absolute; top: 776px; left: 0; padding: 14px 26px 10px; background: #2a1b3a; border-radius: 10px; font-size: 34px; text-shadow: none; opacity: 0; transition: opacity .5s; }
+#best { font-size: 44px; }
+#tip { position: absolute; bottom: 108px; max-width: 516px; left: 0; padding: 14px 26px 10px; background: #2a1b3a; border-radius: 10px; font-size: 34px; text-shadow: none; opacity: 0; transition: opacity .5s; }
 #tip.on { opacity: 1; }
 #hud .row { position: absolute; top: 868px; left: 0; width: 760px; }
 
@@ -71,7 +71,7 @@ h3 { font-size: 68px; line-height: 1; letter-spacing: -2px; margin-bottom: 30px;
 #over { top: 260px; }
 .sum { font-size: 128px; line-height: 1.1; color: #e2543c; letter-spacing: -4px; }
 .card p, #won p { font-size: 36px; margin: 6px 0 36px; }
-#won { left: 190px; top: 220px; width: 1540px; height: 710px; background: #fff3d6; color: #2a1b3a; border-radius: 8px; display: none; }
+#won { left: 190px; top: 220px; width: 1540px; height: 760px; background: #fff3d6; color: #2a1b3a; border-radius: 8px; display: none; }
 #won.on { display: block; animation: post .7s cubic-bezier(.2, .9, .3, 1.1); }
 @keyframes post { from { opacity: 0; transform: translateY(700px) rotate(9deg); } to { opacity: 1; transform: rotate(-1.5deg); } }
 #won { transform: rotate(-1.5deg); }
@@ -86,7 +86,7 @@ h3 { font-size: 68px; line-height: 1; letter-spacing: -2px; margin-bottom: 30px;
 .who { position: relative; height: 104px; }
 .who .name { position: absolute; left: 0; top: 0; width: 530px; text-align: left; padding-left: 30px; margin: 0; background: #f2dfb2; box-shadow: none; }
 .who .name:hover, .who .me { background: #ffd772; }
-.who .name span { position: absolute; right: 26px; font-weight: 500; font-size: 30px; line-height: 36px; }
+.who .name span { position: absolute; right: 26px; font-weight: 500; font-size: 34px; line-height: 36px; }
 .card .who .plain { position: absolute; right: 0; top: 0; height: 88px; }
 #bAdd, #bWhoBack { margin-top: 14px; } .card #bAdd { margin-right: 20px; }
 .card button { vertical-align: top; } #edit .big, #edit .plain { margin-top: 14px; }
@@ -97,9 +97,16 @@ h3 { font-size: 68px; line-height: 1; letter-spacing: -2px; margin-bottom: 30px;
 .key { width: 80px; height: 80px; padding: 6px 0 0; margin: 0 3px; background: #f2dfb2; box-shadow: none; }
 #bSpace, #bDel { width: 300px; }
 button[disabled] { opacity: .45; cursor: default; }
-#scores { width: 1100px; }
+#scores, #places { width: 1100px; }
+.place { width: 474px; height: 350px; padding: 0; margin: 0 24px 36px 0; background: #f2dfb2; overflow: hidden; } .place + .place { margin-right: 0; }
+.place canvas { display: block; width: 474px; height: 267px; } .place span { display: block; font-size: 44px; line-height: 1; padding-top: 24px; }
+
+#dodo { left: 606px; top: 822px; width: 240px; height: 240px; pointer-events: none; transform-origin: 50% 96%; animation: sway 5s ease-in-out infinite; }
+#dodo.hop { animation: hop .5s ease-in-out 3; } #dodo.dance { z-index: 2; animation: hop .62s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@keyframes hop { 0%, 100% { transform: scale(1.08, .9); } 45% { transform: translateY(-70px) rotate(7deg) scale(.96, 1.05); } }
 .line { position: relative; height: 78px; padding: 17px 0 0 100px; font-size: 38px; border-radius: 10px; margin-bottom: 6px; background: #f8e9c4; }
 .line.now { background: #ffd772; }
 .line i, .line strong, .line span { position: absolute; top: 17px; } .line i { left: 34px; font-style: normal; }
-.line b, .line strong { font-weight: 800; } .line strong { left: 390px; } .line span { right: 30px; font-size: 32px; line-height: 49px; }
+.line b, .line strong { font-weight: 800; } .line strong { left: 390px; } .line span { right: 30px; font-size: 34px; line-height: 49px; }
 #scoreList { margin-bottom: 32px; }

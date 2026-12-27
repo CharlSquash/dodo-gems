@@ -1,7 +1,7 @@
 /* Match-3 rules only: no drawing, no sound. ES5 on purpose: 2017 Samsung TVs run a 2015-era browser engine. */
 (function (root) {
   'use strict';
-  var N = 8, COLORS = 7, PRISM = 7;
+  var N = 8, COLORS = 7, PRISM = 7, PAR = 120, MOVE_BONUS = 50;
 
   function Engine(opts) {
     opts = opts || {};
@@ -14,7 +14,7 @@
   var P = Engine.prototype;
 
   P.reset = function () {
-    this.score = 0; this.progress = 0; this.moves = 0; this.bestCascade = 0; this.nextId = 1;
+    this.score = 0; this.progress = 0; this.moves = 0; this.bestCascade = 0; this.nextId = 1; this.shuffled = false; this.bonus = 0;
     do {
       this.g = [];
       for (var r = 0; r < N; r++) {
@@ -35,7 +35,7 @@
   P.at = function (r, c) { return r >= 0 && c >= 0 && r < N && c < N ? this.g[r][c] : null; };
 
   P.save = function () {
-    return { v: 1, score: this.score, progress: this.progress, moves: this.moves, bestCascade: this.bestCascade,
+    return { v: 1, score: this.score, progress: this.progress, moves: this.moves, bestCascade: this.bestCascade, shuffled: this.shuffled,
       g: this.g.map(function (row) { return row.map(function (x) { return [x.c, x.s]; }); }) };
   };
   P.load = function (o) {
@@ -46,7 +46,7 @@
     });
     if (!ok) return false;
     var self = this;
-    this.score = o.score; this.progress = o.progress; this.moves = o.moves || 0; this.bestCascade = o.bestCascade || 0;
+    this.score = o.score; this.progress = o.progress; this.moves = o.moves || 0; this.bestCascade = o.bestCascade || 0; this.shuffled = !!o.shuffled; this.bonus = 0;
     this.g = o.g.map(function (row) { return row.map(function (x) { return self._gem(x[0], x[1]); }); });
     return true;
   };
@@ -106,9 +106,12 @@
      { cascade, points, cleared:[{r,c,gem}], blasts:[{type,r,c,color}], made:[{r,c,gem,from}], falls:[{gem,r,c,fromR}], center } */
   P.play = function (a, b) {
     if (!this.canSwap(a, b)) return null;
-    var combo = this._special(a, b), steps = [], cascade = 1, step;
+    var combo = this._special(a, b);
     this._swapCells(a, b); this.moves++;
-    step = combo ? this._combo(a, b) : this._match([b, a], cascade);
+    return this._run(combo ? this._combo(a, b) : this._match([b, a]));
+  };
+  P._run = function (step) {
+    var steps = [], cascade = 1;
     while (step) {
       step.cascade = cascade;
       step.points = Math.round(step.base * (1 + (cascade - 1) * 0.5) / 10) * 10;
@@ -117,8 +120,33 @@
       step.falls = this._collapse();
       steps.push(step);
       cascade++;
-      step = this._match([], cascade);
+      step = this._match([]);
     }
+    return steps;
+  };
+
+  // Once per game a board with no moves is rearranged instead of ending it. Gems keep their ids so the screen can slide them.
+  P.shuffle = function () {
+    if (this.shuffled) return false;
+    var all = [], tries = 0, i, j, t, self = this; this.shuffled = true;
+    this._each(function (x) { all.push(x); });
+    do {
+      // some sets of gems can't make a move however they lie, so after a while change the colours too
+      if (++tries > 100) all.forEach(function (x) { if (!x.s) x.c = self._color(); });
+      for (i = all.length - 1; i > 0; i--) { j = Math.floor(this.rng() * (i + 1)); t = all[i]; all[i] = all[j]; all[j] = t; }
+      for (i = 0; i < all.length; i++) this.g[Math.floor(i / N)][i % N] = all[i];
+    } while (this._runs().length || this.findMoves().length < 3);
+    return true;
+  };
+
+  // The end of a won game: every power gem left goes off, then unused moves pay out. Returns steps like play().
+  P.finale = function () {
+    var steps = [], before = this.score, round = 0, seeds, step, add = function (x, r, c) { if (x.s) seeds.push({ r: r, c: c }); };
+    while (round++ < 6) {
+      seeds = []; this._each(add); if (!seeds.length) break;
+      step = this._detonate(seeds, []); step.center = seeds[0]; steps = steps.concat(this._run(step));
+    }
+    this.score += Math.max(0, PAR - this.moves) * MOVE_BONUS; this.bonus = this.score - before;
     return steps;
   };
 

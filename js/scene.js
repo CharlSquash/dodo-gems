@@ -1,4 +1,4 @@
-/* Le Morne as a flat-colour travel poster, painted once per time of day. Everything is in a 1920x1080 space. */
+/* Mauritius as flat-colour travel posters (Le Morne, Chamarel), painted once per time of day. Everything is in a 1920x1080 space. */
 var Scene = (function () {
   'use strict';
   var HORIZON = 800, CX = 430; // the sun's path and the sky rings share this centre
@@ -33,19 +33,8 @@ var Scene = (function () {
     var A = [-2.75, -2.2, -1.6, -1.0, -.45, .05, 3.05, .45, 2.65];
     for (i = 0; i < A.length; i++) { var left = Math.cos(A[i]) < 0; g.save(); g.translate(tx, ty); if (left) g.scale(-1, 1); frond(g, 0, 0, left ? Math.PI - A[i] : A[i], size * (.9 + (i % 3) * .1), i % 2 ? col : col2, .28); g.restore(); }
   }
-  function paint(canvas, idx) {
-    var T = TIMES[idx], g = canvas.getContext('2d'), k = canvas.width / 1920, rnd = seeded(77), i, x, y;
-    g.setTransform(k, 0, 0, k, 0, 0);
-    // sky: printed rings spreading from where the sun rises and sets
-    g.fillStyle = T.sky[0]; g.fillRect(0, 0, 1920, HORIZON);
-    var R = [1500, 1130, 830, 600, 400];
-    for (i = 0; i < 5; i++) { g.fillStyle = T.sky[i + 1]; g.beginPath(); g.arc(CX, HORIZON, R[i], Math.PI, 0); g.fill(); }
-    if (T.name === 'night') for (i = 0; i < 150; i++) {
-      x = rnd() * 1920; y = rnd() * 640; var s = rnd() < .1 ? 3.4 : 1.4 + rnd();
-      g.fillStyle = i % 6 ? '#dbe8ff' : '#ffe2a8'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill();
-    }
-    // distant ranges
-    hill(g, T.far, [-10, 742, 60, 720, 130, 752, 230, 735, 330, 770, 700, 772, 860, 735, 960, 690, 1040, 712, 1130, 655, 1210, 700, 1330, 668, 1450, 720, 1600, 690, 1740, 735, 1930, 715], HORIZON);
+  function leMorne(g, T, rnd) {
+    var i, x, y;
     // Le Morne Brabant: sheer block, sloping crown
     var rk = T.rock;
     poly(g, rk[1], [118, 800, 176, 716, 214, 690, 236, 610, 262, 588, 284, 540, 330, 512, 372, 506, 404, 528, 452, 530, 498, 552, 540, 556, 566, 590, 584, 640, 628, 684, 676, 724, 742, 800]);
@@ -74,6 +63,53 @@ var Scene = (function () {
     // light on the water under the arc
     g.fillStyle = T.glint; for (i = 0; i < 46; i++) { y = 836 + Math.pow(rnd(), 1.4) * 170; var w = 20 + rnd() * 80; g.globalAlpha = .28 + rnd() * .5; g.fillRect(CX + (rnd() - .5) * (190 + (y - 800) * 2.2) - w / 2, y, w, 4 + (y - 800) * .014); }
     g.globalAlpha = 1;
+  }
+  function blend(a, b, t) { var o = '#', i, p, q; for (i = 1; i < 7; i += 2) { p = parseInt(a.substr(i, 2), 16); q = parseInt(b.substr(i, 2), 16); o += ('0' + Math.round(p + (q - p) * t).toString(16)).slice(-2); } return o; }
+  // Chamarel: the waterfall dropping off its green plateau, and the seven coloured earths rolling up to the viewer
+  function chamarel(g, T, rnd) {
+    var i, x, y, w, G = T.green, rk = T.rock, night = T.name === 'night';
+    hill(g, blend(T.far, G[0], .45), [-10, 640, 90, 600, 200, 560, 300, 590, 420, 540, 560, 580, 700, 560, 820, 640, 980, 690, 1160, 660, 1340, 720, 1560, 690, 1760, 730, 1930, 710], HORIZON);
+    // cliff
+    poly(g, rk[1], [150, 800, 168, 640, 230, 616, 330, 608, 430, 614, 540, 606, 640, 622, 700, 650, 726, 800]);
+    poly(g, rk[2], [330, 608, 372, 612, 366, 690, 384, 800, 300, 800, 316, 700]); poly(g, rk[2], [500, 610, 560, 607, 548, 700, 572, 800, 488, 800, 496, 690]);
+    poly(g, rk[0], [196, 628, 262, 612, 250, 700, 268, 800, 206, 800, 212, 710]); poly(g, rk[0], [600, 616, 650, 626, 640, 720, 660, 800, 604, 800, 612, 700]);
+    // the fall, brightest down the middle
+    g.globalAlpha = .55; poly(g, T.sea[0], [396, 612, 474, 612, 482, 800, 384, 800]); g.globalAlpha = 1;
+    poly(g, T.foam, [408, 610, 462, 610, 470, 800, 398, 800]);
+    g.fillStyle = blend(T.foam, T.sea[1], .45); for (i = 0; i < 9; i++) { y = 622 + rnd() * 120; g.fillRect(406 + i * 6.4, y, 3, 30 + rnd() * 60); }
+    // forest on the plateau and down both sides
+    for (i = 0; i < 74; i++) { x = 120 + i * 8.4; if (x > 388 && x < 482) continue; y = 634 - Math.sin((x - 120) / 620 * Math.PI) * 22; g.fillStyle = G[i % 3]; g.beginPath(); g.arc(x, y, 13 + rnd() * 15, 0, 7); g.fill(); }
+    hill(g, G[1], [-10, 660, 60, 640, 140, 650, 220, 712, 290, 752, 350, 800], HORIZON + 6); hill(g, G[1], [510, 800, 580, 750, 660, 700, 760, 660, 900, 700, 1050, 740, 1300, 764, 1930, 750], HORIZON + 6);
+    for (i = 0; i < 90; i++) { x = i < 34 ? i * 10 : 540 + (i - 34) * 25; y = 806 - (i < 34 ? Math.max(0, 1 - x / 340) * 70 : Math.max(0, Math.sin((x - 540) / 700 * Math.PI)) * 50); g.fillStyle = G[i % 3 ? 2 : 1]; g.beginPath(); g.arc(x, y, 16 + rnd() * 20, Math.PI, 0); g.fill(); }
+    // mist where it lands
+    g.fillStyle = T.foam; g.globalAlpha = .5; for (i = 0; i < 9; i++) { g.beginPath(); g.arc(372 + i * 15, 800 - rnd() * 8, 13 + rnd() * 12, Math.PI, 0); g.fill(); } g.globalAlpha = 1;
+    // seven earths
+    var E = ['#e8b05c', '#cf7440', '#b24a3a', '#8c3f55', '#6d4a7c', '#4f5f94', '#7a3a34'], wash = { dawn: .22, morning: .04, noon: 0, sunset: .16, night: .66 }[T.name], c;
+    g.fillStyle = blend(E[0], T.sea[2], wash); g.fillRect(0, HORIZON, 1920, 290);
+    for (i = 1; i < 7; i++) {
+      c = blend(E[i], T.sea[3], wash); w = 800 + i * 34 + i * i * 1.6;
+      g.fillStyle = c; g.beginPath(); g.moveTo(-10, 1090);
+      for (x = -10; x <= 1940; x += 30) g.lineTo(x, w + Math.sin(x * .0062 + i * 1.25) * (12 + i * 3) + Math.sin(x * .017 + i * 2.1) * 5);
+      g.lineTo(1940, 1090); g.closePath(); g.fill();
+      // rain-worn ridges
+      g.strokeStyle = blend(c, night ? '#0a1030' : '#3a1a2c', .28); g.lineWidth = 3; g.lineCap = 'round';
+      for (x = 20 + i * 17; x < 1920; x += 74 + rnd() * 50) { y = w + Math.sin(x * .0062 + i * 1.25) * (12 + i * 3) + 12; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y + 14, x - 6, y + 22 + i * 2); g.stroke(); }
+    }
+  }
+  function paint(canvas, idx, place) {
+    var T = TIMES[idx], g = canvas.getContext('2d'), k = canvas.width / 1920, rnd = seeded(77), i, x, y;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    // sky: printed rings spreading from where the sun rises and sets
+    g.fillStyle = T.sky[0]; g.fillRect(0, 0, 1920, HORIZON);
+    var R = [1500, 1130, 830, 600, 400];
+    for (i = 0; i < 5; i++) { g.fillStyle = T.sky[i + 1]; g.beginPath(); g.arc(CX, HORIZON, R[i], Math.PI, 0); g.fill(); }
+    if (T.name === 'night') for (i = 0; i < 150; i++) {
+      x = rnd() * 1920; y = rnd() * 640; var s = rnd() < .1 ? 3.4 : 1.4 + rnd();
+      g.fillStyle = i % 6 ? '#dbe8ff' : '#ffe2a8'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill();
+    }
+    // distant ranges
+    hill(g, T.far, [-10, 742, 60, 720, 130, 752, 230, 735, 330, 770, 700, 772, 860, 735, 960, 690, 1040, 712, 1130, 655, 1210, 700, 1330, 668, 1450, 720, 1600, 690, 1740, 735, 1930, 715], HORIZON);
+    (place ? chamarel : leMorne)(g, T, rnd);
     // foreground: palms and a flamboyant branch
     var nr = T.near;
     hill(g, nr[1], [-10, 960, 120, 936, 260, 985, 420, 1004, 560, 1040, 760, 1050, 900, 1078, 1010, 1090], 1090);
@@ -89,9 +125,24 @@ var Scene = (function () {
     poly(g, '#fff3d6', [96, 12, 98, 104, 28, 104]); poly(g, '#e2543c', [104, 26, 104, 104, 158, 104]); poly(g, '#f4c14d', [104, 60, 104, 78, 134, 78, 126, 60]);
     g.fillStyle = '#2a1b3a'; g.fillRect(98, 6, 6, 110); poly(g, '#2a1b3a', [14, 112, 186, 108, 160, 134, 44, 134]); poly(g, '#e9e0c8', [22, 116, 178, 113, 175, 118, 27, 121]);
   }
+  // Drawn facing right on a 260x260 square
+  function dodo(canvas) {
+    var g = canvas.getContext('2d'), k = canvas.width / 260, i; g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = g.lineJoin = 'round';
+    function blob(col, x, y, rx, ry, rot) { g.save(); g.translate(x, y); g.rotate(rot || 0); g.scale(rx, ry); g.fillStyle = col; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
+    var ink = '#2a1b3a', body = '#6f83a8', dark = '#4d5f88', pale = '#fff3d6', gold = '#f4b23f';
+    g.strokeStyle = gold; g.lineWidth = 11; g.beginPath(); g.moveTo(104, 200); g.lineTo(104, 244); g.lineTo(126, 246); g.moveTo(104, 244); g.lineTo(88, 248); g.moveTo(144, 200); g.lineTo(144, 244); g.lineTo(166, 246); g.moveTo(144, 244); g.lineTo(128, 248); g.stroke();
+    blob(pale, 34, 118, 20, 13, .7); blob(pale, 28, 138, 21, 13, .2); blob(pale, 38, 100, 17, 12, 1.2);
+    blob(body, 112, 160, 80, 58, -.12); blob(body, 164, 112, 34, 56, .3); blob(pale, 150, 176, 42, 34, -.35);
+    blob(dark, 92, 152, 42, 25, .25); blob(dark, 66, 164, 22, 12, .6);
+    blob(body, 178, 66, 38, 35);
+    g.fillStyle = gold; g.beginPath(); g.moveTo(196, 44); g.quadraticCurveTo(240, 40, 250, 72); g.quadraticCurveTo(254, 96, 236, 102); g.quadraticCurveTo(238, 86, 222, 84); g.lineTo(194, 86); g.quadraticCurveTo(208, 64, 196, 44); g.closePath(); g.fill();
+    g.fillStyle = '#e2543c'; g.beginPath(); g.moveTo(250, 72); g.quadraticCurveTo(254, 96, 236, 102); g.quadraticCurveTo(238, 86, 228, 84); g.quadraticCurveTo(240, 80, 250, 72); g.closePath(); g.fill();
+    blob(pale, 188, 58, 12, 12); blob(ink, 191, 58, 6.5, 7); blob('#fff', 193, 55, 2.2, 2.2);
+    g.strokeStyle = dark; g.lineWidth = 6; g.beginPath(); g.moveTo(164, 34); g.quadraticCurveTo(158, 18, 146, 18); g.moveTo(172, 32); g.quadraticCurveTo(172, 14, 162, 8); g.stroke();
+  }
   function cloud(canvas) {
     var g = canvas.getContext('2d'); g.fillStyle = '#fff6e2'; g.beginPath(); g.moveTo(10, 90);
     g.arc(70, 72, 34, Math.PI * .8, Math.PI * 1.6); g.arc(140, 50, 46, Math.PI * 1.05, Math.PI * 1.8); g.arc(220, 66, 36, Math.PI * 1.3, Math.PI * .1); g.lineTo(300, 90); g.closePath(); g.fill();
   }
-  return { TIMES: TIMES, HORIZON: HORIZON, CX: CX, RX: 372, RY: 452, paint: paint, boat: boat, cloud: cloud };
+  return { TIMES: TIMES, HORIZON: HORIZON, CX: CX, RX: 372, RY: 452, PLACES: ['Le Morne', 'Chamarel'], paint: paint, boat: boat, dodo: dodo, cloud: cloud };
 })();

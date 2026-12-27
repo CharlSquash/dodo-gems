@@ -7,7 +7,7 @@
   function Players(store) {
     this.s = store;
     store.players = (Array.isArray(store.players) ? store.players : []).filter(function (p) { return p && p.id && typeof p.name === 'string'; });
-    store.players.forEach(function (p) { p.best = +p.best || 0; });
+    store.players.forEach(function (p) { p.best = +p.best || 0; p.place = +p.place || 0; p.open = +p.open || 1; });
     store.scores = (Array.isArray(store.scores) ? store.scores : []).filter(function (x) { return x && x.score > 0; });
     if (!this.get(store.who)) store.who = null;
   }
@@ -28,7 +28,7 @@
   P.add = function (name) {
     if (this.s.players.length >= MAX) return null;
     var id = 1 + Math.max.apply(null, [0].concat(this.s.players.map(function (p) { return p.id; })));
-    this.s.players.push({ id: id, name: name, best: 0, game: null }); return id;
+    this.s.players.push({ id: id, name: name, best: 0, game: null, place: 0, open: 1 }); return id;
   };
   P.rename = function (id, name) { this.get(id).name = name; };
   P.remove = function (id) {
@@ -41,7 +41,7 @@
   P.bank = function (game, goal) {
     var p = this.me(); if (!p) return 0; p.game = null; this.last = null; if (!game || !(game.score > 0)) return 0;
     p.best = Math.max(p.best, game.score);
-    this.last = { who: p.id, score: game.score, moves: game.moves, day: Math.min(1, game.progress / goal) };
+    this.last = { who: p.id, score: game.score, moves: game.moves, day: Math.min(1, game.progress / goal), place: p.place };
     this._add(this.last); return this.s.scores.indexOf(this.last) + 1;
   };
 

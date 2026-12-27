@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="stage" class="at-title">
@@ -14,8 +14,9 @@
   <div id="air"><canvas class="cloud c1" width="310" height="100"></canvas><canvas class="cloud c2" width="310" height="100"></canvas><canvas id="path" width="920" height="520"></canvas><div id="sun"></div></div>
   <canvas id="boat" width="200" height="140"></canvas></div>
 
+  <canvas id="dodo" width="520" height="520"></canvas>
   <div id="hud">
-    <h2>Le Morne</h2>
+    <h2 id="placeName">Le Morne</h2>
     <div id="score">0</div>
     <div id="best"></div>
     <div id="tip">Swap two neighbours to line up three.</div>
@@ -42,7 +43,7 @@
     <button class="toggle" data-k="music">Music<b></b></button>
     <button class="toggle" data-k="sfx">Sound effects<b></b></button>
     <button class="toggle" data-k="voice">Announcer<b></b></button>
-    <ul><li>Four in a row makes a <b>Flame</b> gem</li><li>An L or T shape makes a <b>Star</b> gem</li><li>Five in a row makes a <b>Prism</b></li><li>Swap two power gems into each other</li></ul>
+    <ul><li>Four in a row makes a <b>Flame</b> gem</li><li>An L or T shape makes a <b>Star</b> gem</li><li>Five in a row makes a <b>Prism</b></li><li>Swap two power gems together for a big blast</li></ul>
     <button id="bBack" class="big">Keep playing</button>
     <button id="bQuit" class="plain">Title screen</button>
   </div>
@@ -64,17 +65,22 @@
     <div class="keys"><button id="bSpace" class="key">Space</button><button id="bDel" class="key">Delete</button></div>
     <button id="bSave" class="big">Save</button><button id="bEditBack" class="plain">Back</button><button id="bRemove" class="plain">Remove</button>
   </div>
+  <div id="places" class="card">
+    <h3>Where to today?</h3>
+    <div id="placeList"></div>
+    <button id="bPlacesBack" class="plain">Back</button>
+  </div>
   <div id="scores" class="card">
     <h3>Top scores</h3>
     <div id="scoreList"></div>
     <button id="bScoresBack" class="big">Back</button>
   </div>
   <div id="won">
-    <div class="photo"><canvas id="postcard" width="960" height="540"></canvas><span>Le Morne</span></div>
-    <div class="back"><h3>You made it to nightfall</h3><div class="sum" id="wonScore"></div><p id="wonText"></p><button class="big again">Play again</button><div class="ends"><button class="plain swap">Change player</button><button class="plain top">Top scores</button></div></div>
+    <div class="photo"><canvas id="postcard" width="960" height="540"></canvas><span id="cardName">Le Morne</span></div>
+    <div class="back"><h3>You made it to nightfall</h3><div class="sum" id="wonScore"></div><p id="wonText"></p><button id="bPlaces" class="big">Choose a place</button><div class="ends"><button class="plain swap">Change player</button><button class="plain top">Top scores</button></div></div>
   </div>
 </div>
 <script src="js/sfx-map.js?v=2"></script><script src="js/voice-map.js?v=2"></script>
-<script src="js/engine.js?v=2"></script><script src="js/players.js?v=1"></script><script src="js/scene.js?v=2"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=4"></script>
+<script src="js/engine.js?v=3"></script><script src="js/players.js?v=2"></script><script src="js/scene.js?v=3"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=5"></script>
 </body>
 </html>
