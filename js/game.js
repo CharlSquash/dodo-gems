@@ -6,13 +6,13 @@
   var CALLS = [null, null, null, ['Good!', 'good', ''], ['Excellent!', 'excellent', ''], ['Awesome!', 'awesome', 't2'], ['Spectacular!', 'spectacular', 't2'], ['Extraordinary!', 'extraordinary', 't3'], ['Unbelievable!', 'unbelievable', 't3']];
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), board = $('board'), g = board.getContext('2d'), wrap = $('boardWrap');
-  var engine = new Engine({ goal: GOAL }), store = load();
+  var engine = new Engine({ goal: GOAL }), store = load(), players = new Players(store);
   var gems = new Image(), white = [], glow = [], spark;
   var sprites = {}, parts = [], rings = [], beams = [], pops = [], timers = [], tweens = [];
   var mode = 'title', busy = false, sel = null, hover = null, down = null, queued = null, hint = null, idle = 0, shake = 0, now = 0, dirty = true, shown = 0, taught = {}, fireworks = 0;
   var scale = 1, quality = store.quality, slow = 0, slowFor = 0, tick = 0;
 
-  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1 }, k; try { var o = JSON.parse(localStorage.getItem('dodoGems') || localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
+  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1, players: null, who: null, scores: null }, k; try { var o = JSON.parse(localStorage.getItem('dodoGems') || localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
   function persist() { try { localStorage.setItem('dodoGems', JSON.stringify(store)); } catch (e) {} }
   function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ','); }
   function after(t, f) { timers.push({ t: now + t, f: f }); }
@@ -70,7 +70,8 @@
     stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = 'scale(' + scale + ')';
     $('world').style.transform = 'translate(0,' + Math.max(H - 1080 * k, Math.min(0, top + Scene.HORIZON * (1 - k))) + 'px) scale(' + k + ')';
     put('hud', 84, top + 66); put('title', W - 960, top + 150); put('boardWrap', W - 24 - N * CELL - OFF, top + 24 - OFF);
-    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 220);
+    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 185);
+    put('who', (W - 800) / 2, top + 90); put('edit', (W - 1000) / 2, top + 130); put('scores', (W - 1100) / 2, top + 90);
     sizeBoard();
   }
   function sizeBoard() { var s = Math.round(SIZE * Math.min(2, scale * Math.min(2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
@@ -115,7 +116,10 @@
       tween(A, { x: b.c, y: b.r }, .13); tween(B, { x: a.c, y: a.r }, .13, out, function () { Sound.fx('bad'); tween(A, { x: a.c, y: a.r }, .13); tween(B, { x: b.c, y: b.r }, .13, out, function () { busy = false; next(); }); });
       return;
     }
-    Sound.played(); store.game = engine.progress >= GOAL ? null : engine.save(); store.best = Math.max(store.best, engine.score); persist();
+    Sound.played(); var me = players.me(); me.best = Math.max(me.best, engine.score);
+    // a finished game is banked now, so switching the TV off during the last animation can't lose it
+    if (engine.progress >= GOAL || !engine.findMoves().length) place = players.bank(engine, GOAL); else me.game = engine.save();
+    persist();
     if (engine.moves > 2) $('tip').className = '';
     tween(A, { x: b.c, y: b.r }, .15); tween(B, { x: a.c, y: a.r }, .15, out, function () { act(steps, 0); });
   }
@@ -158,41 +162,92 @@
   }
   function settle() {
     if (engine.progress >= GOAL) return win();
-    if (!engine.findMoves().length) { store.game = null; persist(); after(.5, lose); return; }
+    if (!engine.findMoves().length) { after(.5, lose); return; }
     busy = false; next();
   }
   function next() { if (queued && mode === 'play') { var q = queued; queued = null; press(q); } }
 
   /* ---------- screens ---------- */
   function show(id, on) { var e = $(id); e.className = e.className.replace(/ ?\bon\b/, '') + (on ? ' on' : ''); }
-  function best() { $('best').textContent = store.best ? 'Best ' + num(store.best) : ''; }
+  function best() { var me = players.me(); $('best').textContent = me.name + (me.best ? ', best ' + num(me.best) : ''); }
+  function placed() { return place && place <= ROWS ? ' Number ' + place + ' in the top scores.' : ''; }
   function clearAll() { timers = []; tweens = []; parts = []; rings = []; beams = []; pops = []; sel = hint = queued = down = null; shake = 0; }
   function start(resume) {
-    Sound.unlock(); clearAll(); ['menu', 'over', 'won', 'veil'].forEach(function (x) { show(x, false); });
-    if (!(resume && store.game && engine.load(store.game))) { engine.reset(); store.game = null; taught = {}; }
+    var me = players.me(); if (!me) return who(function () { start(true); });
+    Sound.unlock(); clearAll(); closeAll();
+    if (!(resume && me.game && engine.load(me.game))) { if (me.game) players.bank(me.game, GOAL); engine.reset(); persist(); taught = {}; }
     fireworks = 0; $('boardBg').style.opacity = 1; stage.className = ''; mode = 'play'; busy = true; idle = 0; shown = engine.score; dayShown = engine.progress / GOAL; setDay(dayShown); $('score').textContent = num(shown); best();
     $('tip').className = engine.moves < 3 ? 'on' : ''; deal(true);
     after(.5, function () { Sound.say('welcome', true); Sound.played(); }); after(1.15, function () { busy = false; });
   }
   function title() {
-    clearAll(); mode = 'title'; stage.className = 'at-title'; ['menu', 'over', 'won', 'veil'].forEach(function (x) { show(x, false); });
-    $('bPlay').textContent = store.game ? 'Continue' : 'Play'; $('bPlay').disabled = false; $('bNew').style.display = store.game ? 'block' : 'none';
+    var me = players.me(), game = me ? me.game : store.game; clearAll(); mode = 'title'; stage.className = 'at-title'; closeAll();
+    $('intro').textContent = me ? 'Playing as ' + me.name + (me.best ? '. Your best is ' + num(me.best) + '.' : '. Fill the sky from sunrise to nightfall.') : 'A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.';
+    $('bPlay').textContent = game ? 'Continue' : 'Play'; $('bPlay').disabled = false; $('bWho').style.display = store.players.length ? 'inline-block' : 'none'; $('bNew').style.display = me && game ? 'inline-block' : 'none';
   }
   function menu(on) { if (on && mode !== 'play') return; mode = on ? 'menu' : 'play'; show('menu', on); show('veil', on); }
   function lose() {
     mode = 'over'; Sound.fx('over'); Sound.say('over', true);
     var i = 0, k; for (k in sprites) (function (s) { after(rnd(0, .5), function () { tween(s, { y: 9.5 }, .8, inn); }); })(sprites[k]);
     $('overScore').textContent = num(engine.score);
-    $('overText').textContent = engine.score >= store.best && engine.score ? 'That is your best score so far.' : 'The sun got ' + Math.round(engine.progress / GOAL * 100) + '% of the way to nightfall.';
+    $('overText').textContent = (engine.score >= players.me().best && engine.score ? 'That is your best score so far.' : 'The sun got ' + Math.round(engine.progress / GOAL * 100) + '% of the way to nightfall.') + placed();
     after(1.5, function () { show('veil', true); show('over', true); });
   }
   function win() {
-    var record = engine.score >= store.best, k; store.best = Math.max(store.best, engine.score); store.game = null; persist(); mode = 'won'; stage.className = 'won-now'; $('tip').className = ''; Sound.fx('win'); Sound.heat(1.5); Sound.say('complete', true);
+    var record = engine.score >= players.me().best, k; mode = 'won'; stage.className = 'won-now'; $('tip').className = ''; Sound.fx('win'); Sound.heat(1.5); Sound.say('complete', true);
     for (k in sprites) (function (s) { after(s.x * .05 + (7 - s.y) * .04, function () { shards(s.x, s.y, s.gem.c, 5, 700); tween(s, { s: 0, y: s.y - 1 }, .25); }); })(sprites[k]);
     after(.7, function () { $('boardBg').style.opacity = 0; fireworks = 1; });
-    $('wonScore').textContent = num(engine.score); $('wonText').textContent = engine.moves + ' moves, with a best chain of ' + engine.bestCascade + '.' + (record ? ' That is your best score so far.' : '');
+    $('wonScore').textContent = num(engine.score); $('wonText').textContent = engine.moves + ' moves, with a best chain of ' + engine.bestCascade + '.' + (record ? ' That is your best score so far.' : '') + placed();
     after(3.4, function () { show('won', true); if (record) Sound.say('best', true); });
   }
+
+  /* ---------- players and top scores ---------- */
+  var ROWS = 7, place = 0, panel = null, under = null, picked = null, editing = null, typed = '', sure = false;
+  function closeAll() { ['menu', 'over', 'won', 'veil', 'who', 'edit', 'scores'].forEach(function (x) { show(x, false); }); panel = under = null; }
+  // A panel covers the title, or stands in for the end-of-game card until it is closed.
+  function open(id) {
+    if (!panel) under = mode === 'over' || mode === 'won' ? mode : null;
+    if (under) show(under, false); if (panel) show(panel, false);
+    panel = id; show('veil', true); show(id, true);
+  }
+  function close() { var u = under; if (panel) show(panel, false); panel = under = null; if (u) { show(u, true); show('veil', u === 'over'); } else title(); }
+  function el(tag, cls, text, to) { var e = document.createElement(tag); e.className = cls; e.textContent = text; to.appendChild(e); return e; }
+  function click(e, f) { e.addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); return e; }
+  function who(then) {
+    var box = $('whoList'); if (then) picked = then; if (!store.players.length) return edit(null); box.innerHTML = '';
+    store.players.forEach(function (p) {
+      var row = el('div', 'who', '', box), b = el('button', 'name' + (p.id === store.who ? ' me' : ''), p.name, row);
+      el('span', '', p.best ? 'Best ' + num(p.best) : 'New', b);
+      click(b, function () { players.pick(p.id); persist(); picked(); });
+      click(el('button', 'plain', 'Edit', row), function () { edit(p); });
+    });
+    $('bAdd').style.display = store.players.length < Players.MAX ? 'inline-block' : 'none'; open('who');
+  }
+  function edit(p) { editing = p; typed = p ? p.name : ''; sure = false; $('editTitle').textContent = p ? 'Change name' : store.players.length ? 'New player' : 'What is your name?'; $('bRemove').style.display = p && store.players.length > 1 ? 'inline-block' : 'none'; type(''); open('edit'); }
+  function type(k) {
+    if (k === 'del') typed = typed.slice(0, -1);
+    else if (k && typed.length < Players.LONGEST && !(k === ' ' && (!typed || / $/.test(typed)))) typed += !typed || / $/.test(typed) ? k : k.toLowerCase();
+    var name = typed.trim(), clash = name && players.taken(name, editing ? editing.id : 0);
+    $('typed').textContent = typed || '\u00a0'; $('bSave').disabled = !name || clash; $('editNote').textContent = clash ? 'Someone already has that name.' : 'Click the letters to spell the name.';
+    sure = false; $('bRemove').textContent = 'Remove';
+  }
+  function save() { var name = typed.trim(); if ($('bSave').disabled) return; if (!editing) { players.pick(players.add(name)); persist(); return picked(); } players.rename(editing.id, name); persist(); who(); }
+  function leaveEdit() { if (store.players.length) who(); else close(); }
+  function remove() {
+    if (!sure) { sure = true; $('bRemove').textContent = 'Yes, remove'; $('editNote').textContent = 'This also deletes ' + editing.name + "'s scores and saved game."; return; }
+    players.remove(editing.id); if (under && !players.me()) under = null; persist(); who();
+  }
+  function scores() {
+    var box = $('scoreList'); box.innerHTML = '';
+    store.scores.slice(0, ROWS).forEach(function (x, i) {
+      var row = el('div', 'line' + (x === players.last ? ' now' : ''), '', box), p = players.get(x.who);
+      el('i', '', i + 1, row); el('b', '', p ? p.name : '', row); el('strong', '', num(x.score), row);
+      el('span', '', x.day === undefined ? '' : x.day >= 1 ? 'Nightfall, ' + x.moves + ' moves' : Math.floor(x.day * 100) + '% of the day', row);
+    });
+    if (!store.scores.length) el('p', '', 'No scores yet. Finish a game and it goes here.', box);
+    open('scores');
+  }
+  'QWERTYUIOP/ASDFGHJKL/ZXCVBNM'.split('/').forEach(function (r) { var row = el('div', 'keys', '', $('keys')); r.split('').forEach(function (k) { click(el('button', 'key', k, row), function () { type(k); }); }); });
 
   /* ---------- input: click two neighbours, or drag ---------- */
   function cell(e) {
@@ -214,11 +269,17 @@
   function tap(id, f) { $(id).addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); }
   function giveHint() { if (busy || mode !== 'play') return; var m = engine.findMoves(); hint = m[Math.floor(Math.random() * m.length)]; idle = 0; Sound.fx('hint'); }
   function full() { var d = document, e = d.documentElement; if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else { var f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) { var p = f.call(e); if (p && p.catch) p.catch(function () {}); } } }
-  tap('bPlay', function () { start(true); }); tap('bNew', function () { start(false); }); tap('bFull', full); tap('bHint', giveHint); tap('bMenu', function () { menu(true); }); tap('bBack', function () { menu(false); }); tap('bQuit', title);
+  tap('bPlay', function () { start(true); }); tap('bNew', function () { start(false); }); tap('bFull', full); tap('bHint', giveHint); tap('bMenu', function () { menu(true); }); tap('bWho', function () { who(title); }); tap('bScores', scores); tap('bWhoBack', close); tap('bScoresBack', close); tap('bAdd', function () { edit(null); }); tap('bSave', save); tap('bRemove', remove); tap('bEditBack', leaveEdit); tap('bSpace', function () { type(' '); }); tap('bDel', function () { type('del'); });
+  each('.swap', function (b) { click(b, function () { who(function () { start(true); }); }); }); each('.top', function (b) { click(b, scores); });
+  tap('bBack', function () { menu(false); }); tap('bQuit', title);
   each('.again', function (b) { b.addEventListener('click', function () { Sound.fx('click'); start(false); }); });
   each('.toggle', function (b) { var k = b.getAttribute('data-k'); function set() { b.className = 'toggle' + (store[k] ? '' : ' off'); Sound.set(k, store[k]); } set(); b.addEventListener('click', function () { store[k] = !store[k]; set(); persist(); Sound.fx('click'); }); });
   function each(q, f) { var l = document.querySelectorAll(q), i; for (i = 0; i < l.length; i++) f(l[i]); }
-  window.addEventListener('keydown', function (e) { if (e.keyCode === 27) { if (mode === 'play') menu(true); else if (mode === 'menu') menu(false); } });
+  window.addEventListener('keydown', function (e) {
+    var c = e.keyCode;
+    if (panel === 'edit') { if (c >= 65 && c <= 90) type(String.fromCharCode(c)); else if (c === 32) type(' '); else if (c === 8) type('del'); else if (c === 13) save(); else if (c === 27) return leaveEdit(); else return; e.preventDefault(); return; }
+    if (panel) { if (c === 27) close(); return; }
+    if (c === 27) { if (mode === 'play') menu(true); else if (mode === 'menu') menu(false); } });
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () { Sound.pause(document.hidden); });
 

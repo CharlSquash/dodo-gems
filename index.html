@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="stage" class="at-title">
@@ -30,10 +30,10 @@
 
   <div id="title">
     <h1>Dodo<br>Gems</h1>
-    <p>A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.</p>
+    <p id="intro">A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.</p>
     <button id="bPlay" class="big" disabled>Loading</button>
     <button id="bNew" class="big plain">Start again</button>
-    <button id="bFull" class="plain">Full screen</button>
+    <div class="row"><button id="bWho" class="plain">Change player</button><button id="bScores" class="plain">Top scores</button><button id="bFull" class="plain">Full screen</button></div>
   </div>
 
   <div id="veil"></div>
@@ -50,13 +50,31 @@
     <h3>No more moves</h3>
     <div class="sum" id="overScore"></div><p id="overText"></p>
     <button class="big again">Play again</button>
+    <div class="ends"><button class="plain swap">Change player</button><button class="plain top">Top scores</button></div>
+  </div>
+  <div id="who" class="card">
+    <h3>Who's playing?</h3>
+    <div id="whoList"></div>
+    <button id="bAdd" class="plain">Add a player</button><button id="bWhoBack" class="plain">Back</button>
+  </div>
+  <div id="edit" class="card">
+    <h3 id="editTitle"></h3>
+    <div id="typed"></div><p id="editNote"></p>
+    <div id="keys"></div>
+    <div class="keys"><button id="bSpace" class="key">Space</button><button id="bDel" class="key">Delete</button></div>
+    <button id="bSave" class="big">Save</button><button id="bEditBack" class="plain">Back</button><button id="bRemove" class="plain">Remove</button>
+  </div>
+  <div id="scores" class="card">
+    <h3>Top scores</h3>
+    <div id="scoreList"></div>
+    <button id="bScoresBack" class="big">Back</button>
   </div>
   <div id="won">
     <div class="photo"><canvas id="postcard" width="960" height="540"></canvas><span>Le Morne</span></div>
-    <div class="back"><h3>You made it to nightfall</h3><div class="sum" id="wonScore"></div><p id="wonText"></p><button class="big again">Play again</button></div>
+    <div class="back"><h3>You made it to nightfall</h3><div class="sum" id="wonScore"></div><p id="wonText"></p><button class="big again">Play again</button><div class="ends"><button class="plain swap">Change player</button><button class="plain top">Top scores</button></div></div>
   </div>
 </div>
 <script src="js/sfx-map.js?v=2"></script><script src="js/voice-map.js?v=2"></script>
-<script src="js/engine.js?v=2"></script><script src="js/scene.js?v=2"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=3"></script>
+<script src="js/engine.js?v=2"></script><script src="js/players.js?v=1"></script><script src="js/scene.js?v=2"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=4"></script>
 </body>
 </html>
