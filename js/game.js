@@ -12,8 +12,8 @@
   var mode = 'title', busy = false, sel = null, hover = null, down = null, queued = null, hint = null, idle = 0, shake = 0, now = 0, dirty = true, shown = 0, taught = {}, fireworks = 0;
   var scale = 1, quality = store.quality, slow = 0, slowFor = 0, tick = 0;
 
-  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1 }, k; try { var o = JSON.parse(localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
-  function persist() { try { localStorage.setItem('crownJewels2', JSON.stringify(store)); } catch (e) {} }
+  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1 }, k; try { var o = JSON.parse(localStorage.getItem('dodoGems') || localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
+  function persist() { try { localStorage.setItem('dodoGems', JSON.stringify(store)); } catch (e) {} }
   function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ','); }
   function after(t, f) { timers.push({ t: now + t, f: f }); }
   function tween(o, to, t, ease, done) { var from = {}, k; for (k in to) from[k] = o[k]; tweens.push({ o: o, from: from, to: to, s: now, t: t, ease: ease || out, done: done }); }
