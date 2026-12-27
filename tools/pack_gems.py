@@ -3,7 +3,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageFilter
 d, out = sys.argv[1:]
-N, F = 132, 20
+F = 20
+N = Image.open(f"{d}/0_00.png").width
 sheet = Image.new('RGBA', (N*F, N*8))
 for g in range(8):
     for k in range(F):

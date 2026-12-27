@@ -1,7 +1,7 @@
 /* Screen, input and animation. The rules live in engine.js; this acts out the steps it returns. */
 (function () {
   'use strict';
-  var N = Engine.N, CELL = 118, OFF = 68, GOAL = 8000, GEM = 132, FRAMES = 20;
+  var N = Engine.N, CELL = 129, OFF = 68, SIZE = N * CELL + OFF * 2, GOAL = 8000, GEM = 132, sharp = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * (window.devicePixelRatio || 1) > 1.3, FRAMES = 20;
   var COL = ['#ff2d55', '#ff9a1f', '#ffe14a', '#2fe36a', '#3d8bff', '#c04dff', '#eaf4ff', '#ff7de0'];
   var CALLS = [null, null, null, ['Good!', 'good', ''], ['Excellent!', 'excellent', ''], ['Awesome!', 'awesome', 't2'], ['Spectacular!', 'spectacular', 't2'], ['Extraordinary!', 'extraordinary', 't3'], ['Unbelievable!', 'unbelievable', 't3']];
   var $ = function (id) { return document.getElementById(id); };
@@ -10,9 +10,9 @@
   var gems = new Image(), white = [], glow = [], spark;
   var sprites = {}, parts = [], rings = [], beams = [], pops = [], timers = [], tweens = [];
   var mode = 'title', busy = false, sel = null, hover = null, down = null, queued = null, hint = null, idle = 0, shake = 0, now = 0, dirty = true, shown = 0, taught = {}, fireworks = 0;
-  var scale = 1, quality = 1, slow = 0, tick = 0;
+  var scale = 1, quality = store.quality, slow = 0, slowFor = 0, tick = 0;
 
-  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null }, k; try { var o = JSON.parse(localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; return d; }
+  function load() { var d = { music: true, sfx: true, voice: true, best: 0, game: null, quality: 1 }, k; try { var o = JSON.parse(localStorage.getItem('crownJewels2')) || {}; for (k in d) if (o[k] !== undefined) d[k] = o[k]; } catch (e) {} d.best = +d.best || 0; d.quality = Math.max(.4, Math.min(1, +d.quality || 1)); return d; }
   function persist() { try { localStorage.setItem('crownJewels2', JSON.stringify(store)); } catch (e) {} }
   function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ','); }
   function after(t, f) { timers.push({ t: now + t, f: f }); }
@@ -37,11 +37,11 @@
     for (i = 0; i < 8; i++) { r = i % 2 ? 5 : 46; x.lineTo(Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r); } x.closePath(); x.fill();
   }
   function paintBoard() {
-    var x = $('boardBg').getContext('2d'), r, c, s = N * CELL;
-    x.fillStyle = 'rgba(16,6,34,.35)'; x.fillRect(OFF - 18, OFF - 6, s + 40, s + 40);
-    x.fillStyle = '#fff3d6'; x.fillRect(OFF - 20, OFF - 20, s + 40, s + 40);
-    x.fillStyle = '#e2543c'; x.fillRect(OFF - 9, OFF - 9, s + 18, s + 18);
-    x.fillStyle = '#1a1436'; x.fillRect(OFF - 4, OFF - 4, s + 8, s + 8);
+    var x = $('boardBg').getContext('2d'), r, c, s = N * CELL; if (sharp) { $('boardBg').width = $('boardBg').height = SIZE * 2; x.scale(2, 2); }
+    x.fillStyle = 'rgba(16,6,34,.35)'; x.fillRect(OFF - 12, OFF - 6, s + 28, s + 28);
+    x.fillStyle = '#fff3d6'; x.fillRect(OFF - 14, OFF - 14, s + 28, s + 28);
+    x.fillStyle = '#e2543c'; x.fillRect(OFF - 6, OFF - 6, s + 12, s + 12);
+    x.fillStyle = '#1a1436'; x.fillRect(OFF - 3, OFF - 3, s + 6, s + 6);
     for (r = 0; r < N; r++) for (c = 0; c < N; c++) { x.fillStyle = (r + c) % 2 ? '#241c49' : '#2d2458'; x.fillRect(OFF + c * CELL, OFF + r * CELL, CELL, CELL); }
   }
   function paintPath() {
@@ -61,11 +61,19 @@
   var dayShown = 0;
 
   /* ---------- layout ---------- */
+  // The stage is always at least 1920x1080 units and stretches to fill whatever window the TV browser gives us:
+  // scenery covers it, the scores hug the left and the board hugs the right.
   function resize() {
     var w = window.innerWidth, h = window.innerHeight; scale = Math.min(w / 1920, h / 1080);
-    stage.style.transform = 'translate(' + (w - 1920 * scale) / 2 + 'px,' + (h - 1080 * scale) / 2 + 'px) scale(' + scale + ')'; sizeBoard();
+    var W = w / scale, H = h / scale, k = Math.max(W / 1920, H / 1080), top = (H - 1080) / 2;
+    function put(id, l, t) { $(id).style.left = l + 'px'; $(id).style.top = t + 'px'; }
+    stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = 'scale(' + scale + ')';
+    $('world').style.transform = 'translate(0,' + Math.max(H - 1080 * k, Math.min(0, top + Scene.HORIZON * (1 - k))) + 'px) scale(' + k + ')';
+    put('hud', 84, top + 66); put('title', W - 960, top + 150); put('boardWrap', W - 24 - N * CELL - OFF, top + 24 - OFF);
+    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 220);
+    sizeBoard();
   }
-  function sizeBoard() { var s = Math.round(1080 * Math.min(1.5, scale * Math.min(2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
+  function sizeBoard() { var s = Math.round(SIZE * Math.min(2, scale * Math.min(2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
 
   /* ---------- sprites ---------- */
   function sprite(gem, r, c) { return (sprites[gem.id] = { gem: gem, x: c, y: r, s: 1, a: 1, w: 0, sq: 0, spin: 0 }); }
@@ -85,7 +93,7 @@
     for (n = budget(n); n > 0; n--) { if (parts.length > 420) return; var a = rnd(0, 6.283), v = rnd(.3, 1) * (speed || 520); parts.push({ x: X(c), y: X(r), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160, r: rnd(5, 15), a: rnd(0, 6), va: rnd(-12, 12), t: 0, life: rnd(.45, .95), k: color, star: Math.random() < .35 }); }
   }
   function ring(c, r, k, size, t) { rings.push({ x: X(c), y: X(r), k: k, size: size * CELL, t: 0, life: t || .45 }); }
-  function pop(c, r, text, size) { pops.push({ x: Math.max(150, Math.min(930, X(c))), y: X(r), text: text, size: size, t: 0 }); }
+  function pop(c, r, text, size) { pops.push({ x: Math.max(150, Math.min(SIZE - 150, X(c))), y: X(r), text: text, size: size, t: 0 }); }
   function call(text, cls) { var e = $('call'); e.className = ''; e.textContent = text; void e.offsetWidth; e.className = 'go ' + (cls || ''); }
   function blast(b) {
     var i; dirty = true;
@@ -188,7 +196,7 @@
 
   /* ---------- input: click two neighbours, or drag ---------- */
   function cell(e) {
-    var p = e.touches ? e.touches[0] || e.changedTouches[0] : e, b = board.getBoundingClientRect(), k = 1080 / b.width;
+    var p = e.touches ? e.touches[0] || e.changedTouches[0] : e, b = board.getBoundingClientRect(), k = SIZE / b.width;
     var c = Math.floor(((p.clientX - b.left) * k - OFF) / CELL), r = Math.floor(((p.clientY - b.top) * k - OFF) / CELL);
     return engine.at(r, c) || (r >= 0 && c >= 0 && r < N && c < N) ? { r: r, c: c } : null;
   }
@@ -233,7 +241,7 @@
   }
   function box(p, col, w) { g.strokeStyle = col; g.lineWidth = w; g.strokeRect(OFF + p.c * CELL + w / 2 + 2, OFF + p.r * CELL + w / 2 + 2, CELL - w - 4, CELL - w - 4); }
   function draw(dt) {
-    var k = board.width / 1080, i, o, u, a; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 1080, 1080);
+    var k = board.width / SIZE, i, o, u, a; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, SIZE, SIZE);
     if (mode === 'play') { if (hover && !busy) box(hover, 'rgba(255,243,214,.45)', 4); if (sel) box(sel, '#ffd772', 8); }
     if (hint) { a = Math.sin(now * 7) * .5 + .5; hint.forEach(function (p) { g.globalAlpha = .4 + a * .6; box(p, '#fff3d6', 8); g.globalAlpha = 1; var s = sprites[engine.at(p.r, p.c).id]; if (s) s.s = 1 + a * .09; }); }
     g.save(); g.beginPath(); g.rect(OFF - 4, OFF - 4, N * CELL + 8, N * CELL + 8); g.clip();
@@ -254,7 +262,7 @@
   function bolt(o, a) { var i, dx = o.x2 - o.x, dy = o.y2 - o.y; g.globalAlpha = a; g.beginPath(); g.moveTo(o.x, o.y); for (i = 1; i < 6; i++) g.lineTo(o.x + dx * i / 6 + rnd(-16, 16), o.y + dy * i / 6 + rnd(-16, 16)); g.lineTo(o.x2, o.y2); g.strokeStyle = COL[o.k]; g.lineWidth = 14; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); }
   function rocket(dt) {
     fireworks -= dt; if (fireworks > .01) return; fireworks = rnd(.35, .8);
-    var x = rnd(120, 960), y = rnd(110, 520), k = Math.floor(rnd(0, 7)), n = budget(46), i, a, v;
+    var x = rnd(120, SIZE - 120), y = rnd(150, 560), k = Math.floor(rnd(0, 7)), n = budget(46), i, a, v;
     for (i = 0; i < n; i++) { a = i / n * 6.283; v = rnd(240, 420); parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(6, 11), a: a, va: 4, t: 0, life: rnd(.9, 1.6), k: i % 3 ? k : 2, star: i % 4 === 0, slow: .25 }); }
     rings.push({ x: x, y: y, k: k, size: 170, t: 0, life: .4 });
   }
@@ -266,7 +274,7 @@
     if (mode === 'menu') return;
     now += dt; tick++;
     // a slow TV gets a smaller canvas and fewer shards instead of a stutter
-    if (mode === 'play' && busy && raw < .4) { slow = slow * .96 + raw * .04; if (slow > .03 && quality > .5 && tick > 90) { quality -= .25; tick = 0; slow = .016; sizeBoard(); } }
+    if (mode === 'play' && busy && raw < .4) { slow = slow * .9 + raw * .1; slowFor = slow > .028 ? slowFor + raw : 0; if (slowFor > .8 && quality > .4) { quality = store.quality = Math.max(.4, quality - .2); slowFor = 0; persist(); sizeBoard(); } }
     for (i = 0; i < timers.length; i++) if (timers[i].t <= now) { o = timers.splice(i--, 1)[0]; o.f(); }
     for (i = 0; i < tweens.length; i++) { o = tweens[i]; u = Math.min(1, (now - o.s) / o.t); var e = o.ease(u); for (k in o.to) o.o[k] = o.from[k] + (o.to[k] - o.from[k]) * e; if (u >= 1) { tweens.splice(i--, 1); if (o.done) o.done(); } }
     if (mode === 'title') { dayShown += (.8 - dayShown) * Math.min(1, dt * 1.5); if (tick % 6 === 0) setDay(dayShown); return; }
@@ -284,11 +292,11 @@
 
   /* ---------- begin ---------- */
   function boot() {
-    prepare(); paintBoard(); paintPath(); Scene.boat($('boat'));
+    GEM = gems.width / FRAMES; prepare(); paintBoard(); if (sharp) each('.sky', function (c) { c.width = 2560; c.height = 1440; }); paintPath(); Scene.boat($('boat'));
     each('.cloud', Scene.cloud); resize(); Scene.paint($('postcard'), 3); Scene.paint(skies[2], 2); Scene.paint(skies[3], 3); dayShown = .8; setDay(.8);
     [0, 1, 4].forEach(function (i, n) { setTimeout(function () { Scene.paint(skies[i], i); }, 60 * n + 60); });
     title(); requestAnimationFrame(frame);
   }
-  Sound.load(); gems.onload = boot; gems.src = 'assets/gems.png';
+  Sound.load(); gems.onload = boot; gems.src = sharp ? 'assets/gems-4k.png' : 'assets/gems.png';
   if (/[?&]test\b/.test(location.search)) window.TEST = { engine: engine, start: start, press: press, deal: deal, win: win, lose: lose, state: function () { return { mode: mode, busy: busy, quality: quality, slow: slow, sprites: Object.keys(sprites).length, sound: Sound.state() }; }, step: frame, setDay: setDay };
 })();
