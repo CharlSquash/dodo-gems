@@ -83,18 +83,49 @@
   /* ---------- layout ---------- */
   // The stage is always at least 1920x1080 units and stretches to fill whatever window the TV browser gives us:
   // scenery covers it, the scores hug the left and the board hugs the right.
+  // An upright phone or tablet gets its own arrangement (body.tall); a phone on its side keeps the TV one with
+  // bigger text and buttons (body.small). Their cards are centred by the stylesheet.
+  var view = Scene.WIDE;
   function resize() {
-    var w = window.innerWidth, h = window.innerHeight; scale = Math.min(w / 1920, h / 1080);
+    var e = document.documentElement, w = e.clientWidth, h = e.clientHeight, tall = h > w; if (!w || !h) return;
+    scale = tall ? Math.min(w / 1080, h / 1860) : Math.min(w / 1920, h / 1080);
+    var small = !tall && scale < .45;
+    size = tall ? 'tall' : small ? 'small' : ''; bodyClass();
+    ['hud', 'tip', 'title', 'menu', 'over', 'won', 'who', 'edit', 'scores', 'places', 'dodo'].forEach(function (id) { var s = $(id).style; s.left = s.top = s.bottom = s.height = ''; });
+    if (tall) layTall(w / scale, h / scale); else layWide(w, h, small);
+    sizeBoard();
+  }
+  var size = '', touched = false;
+  function bodyClass() { document.body.className = size + (touched ? ' touch' : ''); }
+  function look(v, ry, wide) {
+    if (v.w === view.w && v.h === view.h && v.y === view.y) return;
+    view = v; Scene.RY = ry; paintPath();
+    each('.sky', function (c) { c.style.left = v.x + 'px'; c.style.top = v.y + 'px'; c.style.width = v.w + 'px'; c.style.height = v.h + 'px'; c.width = wide; c.height = Math.round(wide * v.h / v.w); });
+    var i = scenery; scenery = -1; if (i >= 0) { setPlace(i); setDay(dayShown % LAP); }
+  }
+  // Sun and mountain on top, the board on the water, buttons at the bottom.
+  function layTall(W, H) {
+    var top = H - 1262 - Math.max(0, H - 1920) * .4, hy = top - 50, k = Math.min(W / 900, hy / 435), v = { w: W / k, h: H / k, y: Scene.HORIZON - hy / k };
+    v.x = Math.max(0, Scene.CX - v.w / 2);
+    stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = 'scale(' + scale + ')';
+    look(v, Math.min(452, (hy - 90) / k), Math.min(1080, Math.round(W * scale * (window.devicePixelRatio || 1))));
+    $('world').style.transform = 'translate(' + -v.x * k + 'px,' + (hy - Scene.HORIZON * k) + 'px) scale(' + k + ')';
+    wrap.style.left = (W - SIZE) / 2 + 'px'; wrap.style.top = top - OFF + 'px';
+    $('hud').style.height = H - 64 + 'px'; $('tip').style.bottom = H - 40 - top + 34 + 'px'; $('won').style.top = Math.max(50, (H - 1250) / 2) + 'px';
+  }
+  function layWide(w, h, small) {
     var W = w / scale, H = h / scale, k = Math.max(W / 1920, H / 1080), top = (H - 1080) / 2;
     function put(id, l, t) { $(id).style.left = l + 'px'; $(id).style.top = t + 'px'; }
     stage.style.width = W + 'px'; stage.style.height = H + 'px'; stage.style.transform = 'scale(' + scale + ')';
     $('world').style.transform = 'translate(0,' + Math.max(H - 1080 * k, Math.min(0, top + Scene.HORIZON * (1 - k))) + 'px) scale(' + k + ')';
-    put('hud', 84, top + 66); put('title', W - 960, top + 150); put('boardWrap', W - 24 - N * CELL - OFF, top + 24 - OFF);
-    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260); put('won', (W - 1540) / 2, top + 160);
-    put('who', (W - 800) / 2, top + 90); put('edit', (W - 1000) / 2, top + 130); put('scores', (W - 1100) / 2, top + 90); put('places', (W - 1100) / 2, top + 200); put('dodo', 606, top + 822);
-    sizeBoard();
+    look(Scene.WIDE, 452, sharp ? 2560 : 1920);
+    put('hud', 84, top + 66); put('title', W - (small ? 1330 : 960), top + (small ? 40 : 150)); put('boardWrap', W - 24 - N * CELL - OFF, top + 24 - OFF);
+    put('dodo', 606, top + 822); put('won', (W - 1540) / 2, top + 160);
+    if (small) return;
+    put('menu', (W - 800) / 2, top + 90); put('over', (W - 800) / 2, top + 260);
+    put('who', (W - 800) / 2, top + 90); put('edit', (W - 1000) / 2, top + 130); put('scores', (W - 1100) / 2, top + 90); put('places', (W - 1100) / 2, top + 200);
   }
-  function sizeBoard() { var s = Math.round(SIZE * Math.min(2, scale * Math.min(2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
+  function sizeBoard() { var s = Math.round(SIZE * Math.min(2, scale * Math.min(scale < .45 ? 3 : 2, window.devicePixelRatio || 1)) * quality); if (board.width !== s) { board.width = board.height = s; } dirty = true; }
 
   /* ---------- sprites ---------- */
   function sprite(gem, r, c) { return (sprites[gem.id] = { gem: gem, x: c, y: r, s: 1, a: 1, w: 0, sq: 0, spin: 0, b: 0 }); }
@@ -293,7 +324,7 @@
     if (k === 'del') typed = typed.slice(0, -1);
     else if (k && typed.length < Players.LONGEST && !(k === ' ' && (!typed || / $/.test(typed)))) typed += !typed || / $/.test(typed) ? k : k.toLowerCase();
     var name = typed.trim(), clash = name && players.taken(name, editing ? editing.id : 0);
-    $('typed').textContent = typed || '\u00a0'; $('bSave').disabled = !name || clash; $('editNote').textContent = clash ? 'Someone already has that name.' : 'Click the letters to spell the name.';
+    $('typed').textContent = typed || '\u00a0'; $('bSave').disabled = !name || clash; $('editNote').textContent = clash ? 'Someone already has that name.' : 'Choose the letters to spell the name.';
     sure = false; $('bRemove').textContent = 'Remove';
   }
   function save() { var name = typed.trim(); if ($('bSave').disabled) return; if (!editing) { players.pick(players.add(name)); persist(); return picked(); } players.rename(editing.id, name); persist(); who(); }
@@ -327,8 +358,8 @@
     if (i === scenery) return; scenery = i;
     $('placeName').textContent = $('cardName').textContent = PLACES[i]; $('boat').style.display = i ? 'none' : 'block';
     var n = 0, p = mode === 'title' ? .8 : engine.progress / GOAL % LAP, first = 0; while (first < 3 && p >= STOPS[first + 1]) first++;
-    Scene.paint(skies[first], first, i); Scene.paint(skies[first + 1], first + 1, i);
-    [0, 1, 2, 3, 4].forEach(function (k) { if (k !== first && k !== first + 1) setTimeout(function () { if (scenery === i) Scene.paint(skies[k], k, i); }, 60 * ++n); });
+    var v = view; Scene.paint(skies[first], first, i, v); Scene.paint(skies[first + 1], first + 1, i, v);
+    [0, 1, 2, 3, 4].forEach(function (k) { if (k !== first && k !== first + 1) setTimeout(function () { if (scenery === i && view === v) Scene.paint(skies[k], k, i, v); }, 60 * ++n); });
     setTimeout(function () { if (scenery === i) Scene.paint($('postcard'), 3, i); }, 300);
   }
   'QWERTYUIOP/ASDFGHJKL/ZXCVBNM'.split('/').forEach(function (r) { var row = el('div', 'keys', '', $('keys')); r.split('').forEach(function (k) { click(el('button', 'key', k, row), function () { type(k); }); }); });
@@ -347,9 +378,26 @@
     sel = p; Sound.fx('pick');
   }
   function onDown(e) { if (mode !== 'play') return; var p = cell(e); if (!p) return; if (e.preventDefault) e.preventDefault(); down = p; press(p); }
+  // A finger covers the gem and moves fast, so a swipe counts by its direction and not by the square it reaches.
+  var from = null;
+  function onTouch(e) {
+    if (!touched) { touched = true; bodyClass(); }
+    if (e.touches.length > 1) { if (e.preventDefault) e.preventDefault(); from = null; return; }
+    from = { x: e.touches[0].clientX, y: e.touches[0].clientY }; onDown(e);
+  }
+  function onSwipe(e) {
+    if (e.preventDefault) e.preventDefault();
+    if (!from || !down || busy || mode !== 'play') return;
+    var x = e.touches[0].clientX - from.x, y = e.touches[0].clientY - from.y, wide = Math.abs(x) > Math.abs(y);
+    if (Math.max(Math.abs(x), Math.abs(y)) < CELL * .35 * board.getBoundingClientRect().width / SIZE) return;
+    var p = { r: down.r + (wide ? 0 : y > 0 ? 1 : -1), c: down.c + (wide ? x > 0 ? 1 : -1 : 0) }; sel = down; down = from = null; // even if this touch had just let go of the same gem
+    if (p.r >= 0 && p.c >= 0 && p.r < N && p.c < N) press(p);
+  }
+  function onLift() { down = from = hover = null; dirty = true; }
   function onMove(e) { var p = mode === 'play' ? cell(e) : null; if (JSON.stringify(p) !== JSON.stringify(hover)) { hover = p; dirty = true; } if (down && p && !busy && sel && near(down, p) && sel.r === down.r && sel.c === down.c) { down = null; press(p); } }
   wrap.addEventListener('mousedown', onDown); window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', function () { down = null; });
-  wrap.addEventListener('touchstart', onDown); wrap.addEventListener('touchmove', onMove); wrap.addEventListener('touchend', function () { down = null; hover = null; });
+  wrap.addEventListener('touchstart', onTouch); wrap.addEventListener('touchmove', onSwipe); wrap.addEventListener('touchend', onLift); wrap.addEventListener('touchcancel', onLift);
+  document.addEventListener('touchstart', function () { if (!touched) { touched = true; bodyClass(); } });
   function tap(id, f) { $(id).addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); }
   function giveHint() { if (busy || mode !== 'play') return; var m = engine.findMoves(), top = Engine.N, k; hint = m[Math.floor(Math.random() * m.length)]; if (engine.fly) m.forEach(function (x) { k = engine.catches(x[0], x[1]); if (k < top) { top = k; hint = x; } }); idle = 0; Sound.fx('hint'); }
   function full() { var d = document, e = d.documentElement; if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else { var f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) { var p = f.call(e); if (p && p.catch) p.catch(function () {}); } } }

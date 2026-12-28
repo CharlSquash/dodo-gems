@@ -1,7 +1,7 @@
 /* Mauritius as flat-colour travel posters (Le Morne, Chamarel), painted once per time of day. Everything is in a 1920x1080 space. */
 var Scene = (function () {
   'use strict';
-  var HORIZON = 800, CX = 430; // the sun's path and the sky rings share this centre
+  var HORIZON = 800, CX = 430, WIDE = { x: 0, y: 0, w: 1920, h: 1080 }; // the sun's path and the sky rings share this centre
   // sky runs top to horizon; rock is light, mid, shade; sea runs horizon to shore
   var TIMES = [
     { name: 'dawn', sky: ['#33406f', '#6b5287', '#b8678a', '#ee9184', '#ffc48f', '#ffe3b0'], far: '#8d6690', rock: ['#d98a86', '#9a5c7d', '#5d4070'], green: ['#4f6a6d', '#3a5163', '#2a3b55'], sand: '#f0c9a4', sea: ['#e8a596', '#a57f9e', '#5e6f9c', '#3d5588', '#2c4073'], foam: '#ffe6cf', near: ['#231f45', '#33295a', '#d2506a'], glint: '#ffd9b8' },
@@ -33,7 +33,7 @@ var Scene = (function () {
     var A = [-2.75, -2.2, -1.6, -1.0, -.45, .05, 3.05, .45, 2.65];
     for (i = 0; i < A.length; i++) { var left = Math.cos(A[i]) < 0; g.save(); g.translate(tx, ty); if (left) g.scale(-1, 1); frond(g, 0, 0, left ? Math.PI - A[i] : A[i], size * (.9 + (i % 3) * .1), i % 2 ? col : col2, .28); g.restore(); }
   }
-  function leMorne(g, T, rnd) {
+  function leMorne(g, T, rnd, tall) {
     var i, x, y;
     // Le Morne Brabant: sheer block, sloping crown
     var rk = T.rock;
@@ -59,9 +59,9 @@ var Scene = (function () {
       for (x = 0; x <= 1920; x += 160) g.quadraticCurveTo(x + 40, tops[i] + (((x / 160) + i) % 2 ? 26 : -8), x + 160, tops[i] + 10 + 8 * Math.sin(x * .01 + i * 2));
       g.lineTo(1930, 1090); g.closePath(); g.fill();
     }
-    g.fillStyle = T.foam; for (i = 0; i < 26; i++) { x = 690 + i * 50 + rnd() * 20; g.fillRect(x, 846 + rnd() * 4, 24 + rnd() * 34, 4); }
+    g.fillStyle = T.foam; for (i = 0; i < 26; i++) { x = 690 + i * 50 + rnd() * 20; g.fillRect(x, 846 + rnd() * 4, 24 + rnd() * 34, 4 / tall); }
     // light on the water under the arc
-    g.fillStyle = T.glint; for (i = 0; i < 46; i++) { y = 836 + Math.pow(rnd(), 1.4) * 170; var w = 20 + rnd() * 80; g.globalAlpha = .28 + rnd() * .5; g.fillRect(CX + (rnd() - .5) * (190 + (y - 800) * 2.2) - w / 2, y, w, 4 + (y - 800) * .014); }
+    g.fillStyle = T.glint; for (i = 0; i < 46; i++) { y = 836 + Math.pow(rnd(), 1.4) * 170; var w = 20 + rnd() * 80; g.globalAlpha = .28 + rnd() * .5; g.fillRect(CX + (rnd() - .5) * (190 + (y - 800) * 2.2) - w / 2, y, w, (4 + (y - 800) * .014) / tall); }
     g.globalAlpha = 1;
   }
   function blend(a, b, t) { var o = '#', i, p, q; for (i = 1; i < 7; i += 2) { p = parseInt(a.substr(i, 2), 16); q = parseInt(b.substr(i, 2), 16); o += ('0' + Math.round(p + (q - p) * t).toString(16)).slice(-2); } return o; }
@@ -96,11 +96,12 @@ var Scene = (function () {
       for (x = 20 + i * 17; x < 1920; x += 74 + rnd() * 50) { y = w + Math.sin(x * .0062 + i * 1.25) * (12 + i * 3) + 12; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y + 14, x - 6, y + 22 + i * 2); g.stroke(); }
     }
   }
-  function paint(canvas, idx, place) {
-    var T = TIMES[idx], g = canvas.getContext('2d'), k = canvas.width / 1920, rnd = seeded(77), i, x, y;
-    g.setTransform(k, 0, 0, k, 0, 0);
+  // view is the part of the scene to show; an upright phone sees a narrow strip that carries on below 1080.
+  function paint(canvas, idx, place, view) {
+    var v = view || WIDE, T = TIMES[idx], g = canvas.getContext('2d'), k = canvas.width / v.w, deep = v.y + v.h - 1080, rnd = seeded(77), i, x, y;
+    g.setTransform(k, 0, 0, k, -v.x * k, -v.y * k);
     // sky: printed rings spreading from where the sun rises and sets
-    g.fillStyle = T.sky[0]; g.fillRect(0, 0, 1920, HORIZON);
+    g.fillStyle = T.sky[0]; g.fillRect(0, Math.min(0, v.y), 1920, HORIZON - Math.min(0, v.y));
     var R = [1500, 1130, 830, 600, 400];
     for (i = 0; i < 5; i++) { g.fillStyle = T.sky[i + 1]; g.beginPath(); g.arc(CX, HORIZON, R[i], Math.PI, 0); g.fill(); }
     if (T.name === 'night') for (i = 0; i < 150; i++) {
@@ -109,7 +110,12 @@ var Scene = (function () {
     }
     // distant ranges
     hill(g, T.far, [-10, 742, 60, 720, 130, 752, 230, 735, 330, 770, 700, 772, 860, 735, 960, 690, 1040, 712, 1130, 655, 1210, 700, 1330, 668, 1450, 720, 1600, 690, 1740, 735, 1930, 715], HORIZON);
-    (place ? chamarel : leMorne)(g, T, rnd);
+    var land = place ? chamarel : leMorne; land(g, T, rnd, 1);
+    // more height below: stretch the water or the earths down to the bottom, and move the foreground with it
+    if (deep > 0) {
+      g.save(); g.beginPath(); g.rect(0, HORIZON, 1920, 280 + deep); g.clip(); g.translate(0, HORIZON); g.scale(1, (280 + deep) / 280); g.translate(0, -HORIZON); land(g, T, seeded(77), (280 + deep) / 280); g.restore();
+      g.translate(0, deep);
+    }
     // foreground: palms and a flamboyant branch
     var nr = T.near;
     hill(g, nr[1], [-10, 960, 120, 936, 260, 985, 420, 1004, 560, 1040, 760, 1050, 900, 1078, 1010, 1090], 1090);
@@ -117,8 +123,9 @@ var Scene = (function () {
     hill(g, nr[0], [-10, 1004, 160, 976, 330, 1026, 520, 1044, 700, 1072, 820, 1090], 1090);
     hill(g, nr[0], [1240, 1090, 1420, 1050, 1600, 1062, 1760, 1010, 1930, 1000], 1090);
     for (i = 0; i < 70; i++) { x = 1620 + rnd() * 320; y = 1066 - (x - 1620) * .22 + rnd() * 60 - 26; g.fillStyle = i % 4 ? nr[2] : nr[1]; g.beginPath(); g.arc(x, y, 7 + rnd() * 11, 0, 7); g.fill(); }
+    if (deep > 0) g.translate(0, -deep);
     // paper grain, so flat areas feel printed
-    for (i = 0; i < 5200; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.045)' : 'rgba(10,0,30,.05)'; g.fillRect(rnd() * 1920, rnd() * 1080, 2 + rnd() * 2, 2); }
+    for (i = 0; i < 5200; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.045)' : 'rgba(10,0,30,.05)'; g.fillRect(v.x + rnd() * v.w, v.y + rnd() * v.h, 2 + rnd() * 2, 2); }
   }
   function boat(canvas) {
     var g = canvas.getContext('2d'); g.scale(canvas.width / 200, canvas.width / 200);
@@ -144,5 +151,5 @@ var Scene = (function () {
     var g = canvas.getContext('2d'); g.fillStyle = '#fff6e2'; g.beginPath(); g.moveTo(10, 90);
     g.arc(70, 72, 34, Math.PI * .8, Math.PI * 1.6); g.arc(140, 50, 46, Math.PI * 1.05, Math.PI * 1.8); g.arc(220, 66, 36, Math.PI * 1.3, Math.PI * .1); g.lineTo(300, 90); g.closePath(); g.fill();
   }
-  return { TIMES: TIMES, HORIZON: HORIZON, CX: CX, RX: 372, RY: 452, PLACES: ['Le Morne', 'Chamarel'], paint: paint, boat: boat, dodo: dodo, cloud: cloud };
+  return { WIDE: WIDE, TIMES: TIMES, HORIZON: HORIZON, CX: CX, RX: 372, RY: 452, PLACES: ['Le Morne', 'Chamarel'], paint: paint, boat: boat, dodo: dodo, cloud: cloud };
 })();
