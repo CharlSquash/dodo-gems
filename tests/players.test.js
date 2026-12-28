@@ -27,6 +27,13 @@ test('saves survive a round trip; rename keeps scores and remove drops them', ()
   assert.equal(p.me().name, 'Marie'); assert.equal(p.s.scores.length, 1);
   p.remove(1); assert.equal(p.me(), null); assert.equal(p.s.scores.length, 0);
 });
+test('Butterflies has its own best and its own list', () => {
+  let p = two(); p.pick(1); p.bank({ score: 900, moves: 9, progress: 900 }, 8000); p.me().fly = { freed: 12 };
+  assert.equal(p.bankFly({ freed: 12, moves: 40 }), 1); assert.equal(p.me().fly, null); assert.equal(p.bankFly({ freed: 20, moves: 60 }), 1); assert.equal(p.bankFly({ freed: 0, moves: 8 }), 0);
+  assert.equal(p.me().flyBest, 20); assert.equal(p.me().best, 900); assert.equal(p.s.scores.length, 1);
+  p = new Players(JSON.parse(JSON.stringify(p.s))); assert.deepEqual(p.s.flyScores.map(x => x.score), [20, 12]);
+  p.remove(1); assert.equal(p.s.flyScores.length, 0);
+});
 test('names clash regardless of case, and there is a limit', () => {
   const p = two(); assert.ok(p.taken('ana')); assert.ok(!p.taken('ana', 1));
   p.add('A'); p.add('B'); p.add('C'); assert.equal(p.add('D'), null);

@@ -5,6 +5,8 @@ and no packages to install. Each Journey level is a place and a day there,
 from sunrise to nightfall: Le Morne, then Chamarel, which opens after a first win.
 Zen is the endless mode: no goal, unlimited shuffles, days that follow each other, its own save (`player.zen`) and no
 top scores. It is on when `engine.zen` is set.
+Butterflies (`engine.fly`): butterflies climb a row per move and one off the top ends the game. Own save (`player.fly`)
+and own top scores (`flyScores`), counted in butterflies freed.
 
 ## Hard limits
 
@@ -18,6 +20,7 @@ top scores. It is on when `engine.zen` is set.
 - Serve locally: `python -m http.server 8765 --bind 127.0.0.1`, then open http://localhost:8765
 - Rules tests: `node tests/engine.test.js`
 - Level length and difficulty: `node tests/simulate.js [goal]` (the game's goal is `GOAL` in `js/game.js`)
+- Butterflies difficulty: `node tests/simulate-butterflies.js [first faster help]` (constants at the top of `js/engine.js`)
 
 ## Layout
 
@@ -37,7 +40,7 @@ top scores. It is on when `engine.zen` is set.
 - The `welcome` clip says "Le Morne", so it plays only there.
 - When you change a JS or CSS file, raise its `?v=` number in `index.html`, or TVs may keep the old copy.
 - Saves live in localStorage under `dodoGems`. `load()` also reads the old `crownJewels2` key; keep that fallback.
-- The announcer uses pre-generated clips, never browser speech.
+- The announcer uses pre-generated clips, never browser speech. The `over` clip says "No more moves", so Butterflies skips it.
 
 ## Live page
 

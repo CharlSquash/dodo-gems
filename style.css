@@ -51,6 +51,7 @@ h1 { font-size: 236px; line-height: .84; letter-spacing: -11px; text-shadow: 0 9
 #title p { font-size: 42px; margin: 26px 0 46px; width: 760px; text-shadow: 0 3px 0 rgba(20, 8, 40, .55); }
 #title button { margin-bottom: 26px; }
 #title .row { white-space: nowrap; } #title .row button { padding-left: 30px; padding-right: 30px; margin-right: 16px; }
+#title .big { white-space: nowrap; } #bZen, #bFly { padding-left: 40px; padding-right: 40px; }
 #bNew { display: none; }
 #bPlay[disabled] { opacity: .75; }
 .at-title #hud, .at-title #boardWrap { opacity: 0; pointer-events: none; }

@@ -2,20 +2,27 @@
 (function (root) {
   'use strict';
   var N = 8, COLORS = 7, PRISM = 7, PAR = 120, MOVE_BONUS = 50;
+  // Butterflies hatched per move: how many at first, how much that grows each move, and the limit.
+  // HELP is how often a new gem takes the colour of a butterfly in play, so there is usually a way to reach one;
+  // it starts higher and falls to this. Tuned with tests/simulate-butterflies.js.
+  var FIRST = .3, FASTER = .008, MOST = 3, HELP = .4;
 
   function Engine(opts) {
     opts = opts || {};
     this.rng = opts.rng || Math.random;
     this.goal = opts.goal || 12000;
     this.zen = !!opts.zen; // endless: no goal, and as many shuffles as it takes
+    this.fly = !!opts.fly; // Butterflies: also has no goal, but one butterfly off the top ends it
     this.mercy = opts.mercy === undefined ? 40 : opts.mercy;
     this.reset();
   }
+  Engine.tune = function (first, faster, help) { FIRST = first; FASTER = faster; HELP = help; };
   Engine.N = N; Engine.COLORS = COLORS; Engine.PRISM = PRISM;
   var P = Engine.prototype;
 
   P.reset = function () {
     this.score = 0; this.progress = 0; this.moves = 0; this.bestCascade = 0; this.nextId = 1; this.shuffled = false; this.bonus = 0;
+    this.freed = 0; this.brood = 0; this.over = false;
     do {
       this.g = [];
       for (var r = 0; r < N; r++) {
@@ -29,15 +36,16 @@
         }
       }
     } while (this.findMoves().length < 3);
+    if (this.fly) this._hatch(1);
   };
   P._color = function () { return Math.floor(this.rng() * COLORS); };
-  // s: null | 'flame' | 'star' | 'prism'
+  // s: null | 'flame' | 'star' | 'prism'. A butterfly is an ordinary gem with b set.
   P._gem = function (c, s) { return { id: this.nextId++, c: c, s: s || null }; };
   P.at = function (r, c) { return r >= 0 && c >= 0 && r < N && c < N ? this.g[r][c] : null; };
 
   P.save = function () {
-    return { v: 1, score: this.score, progress: this.progress, moves: this.moves, bestCascade: this.bestCascade, shuffled: this.shuffled,
-      g: this.g.map(function (row) { return row.map(function (x) { return [x.c, x.s]; }); }) };
+    return { v: 1, score: this.score, progress: this.progress, moves: this.moves, bestCascade: this.bestCascade, shuffled: this.shuffled, freed: this.freed, brood: this.brood,
+      g: this.g.map(function (row) { return row.map(function (x) { return x.b ? [x.c, x.s, 1] : [x.c, x.s]; }); }) };
   };
   P.load = function (o) {
     var ok = o && o.v === 1 && isFinite(o.score) && isFinite(o.progress) && o.g && o.g.length === N && o.g.every(function (row) {
@@ -48,7 +56,8 @@
     if (!ok) return false;
     var self = this;
     this.score = o.score; this.progress = o.progress; this.moves = o.moves || 0; this.bestCascade = o.bestCascade || 0; this.shuffled = !!o.shuffled; this.bonus = 0;
-    this.g = o.g.map(function (row) { return row.map(function (x) { return self._gem(x[0], x[1]); }); });
+    this.freed = o.freed || 0; this.brood = o.brood || 0; this.over = false;
+    this.g = o.g.map(function (row) { return row.map(function (x) { var gem = self._gem(x[0], x[1]); if (x[2]) gem.b = true; return gem; }); });
     return true;
   };
 
@@ -104,20 +113,53 @@
   };
 
   /* Plays a swap to the end. Returns null if illegal, else the steps for the screen to act out:
-     { cascade, points, cleared:[{r,c,gem}], blasts:[{type,r,c,color}], made:[{r,c,gem,from}], falls:[{gem,r,c,fromR}], center } */
+     { cascade, points, cleared:[{r,c,gem}], blasts:[{type,r,c,color}], made:[{r,c,gem,from}], falls:[{gem,r,c,fromR}], center }
+     Butterflies adds { flown:[{gem,r,c}], out } and { hatched:[{gem,r,c}] } after them. */
   P.play = function (a, b) {
     if (!this.canSwap(a, b)) return null;
     var combo = this._special(a, b);
     this._swapCells(a, b); this.moves++;
-    return this._run(combo ? this._combo(a, b) : this._match([b, a]));
+    var steps = this._run(combo ? this._combo(a, b) : this._match([b, a]));
+    return this.fly ? this._flight(steps) : steps;
   };
+
+  /* ---------- Butterflies ---------- */
+  // After a move each butterfly trades places with the gem above it. One already on the top row gets away.
+  P._flight = function (steps) {
+    var r, c, t, out = null, seen = {}, flown = [], n;
+    for (c = 0; c < N; c++) if (this.g[0][c].b && !out) out = { gem: this.g[0][c], r: 0, c: c };
+    for (r = 1; r < N; r++) for (c = 0; c < N; c++) if (this.g[r][c].b && !this.g[r - 1][c].b) {
+      t = this.g[r - 1][c]; this.g[r - 1][c] = this.g[r][c]; this.g[r][c] = t; seen[this.g[r - 1][c].id] = seen[t.id] = 1;
+    }
+    this._each(function (x, r, c) { if (seen[x.id]) flown.push({ gem: x, r: r, c: c }); });
+    if (flown.length || out) steps.push({ flown: flown, out: out });
+    if (out) { this.over = true; return steps; }
+    steps = steps.concat(this._run(this._match([])));
+    this.brood += Math.min(MOST, FIRST + this.moves * FASTER); n = Math.floor(this.brood); this.brood -= n;
+    if (n) steps.push({ hatched: this._hatch(n) });
+    return steps;
+  };
+  P._hatch = function (n) {
+    var free = [], out = [], c, x;
+    for (c = 0; c < N; c++) if (!this.g[N - 1][c].s && !this.g[N - 1][c].b) free.push(c);
+    while (n-- > 0 && free.length) { c = free.splice(Math.floor(this.rng() * free.length), 1)[0]; x = this.g[N - 1][c]; x.b = true; out.push({ gem: x, r: N - 1, c: c }); }
+    return out;
+  };
+  // The highest butterfly a plain swap would free, as a row number, or N if none.
+  P.catches = function (a, b) {
+    var best = N, self = this; this._swapCells(a, b);
+    this._runs().forEach(function (run) { run.cells.forEach(function (x) { if (self.g[x.r][x.c].b) best = Math.min(best, x.r); }); });
+    this._swapCells(a, b); return best;
+  };
+
   P._run = function (step) {
     var steps = [], cascade = 1;
     while (step) {
       step.cascade = cascade;
       step.points = Math.round(step.base * (1 + (cascade - 1) * 0.5) / 10) * 10;
-      this.score += step.points; this.progress = this.zen ? this.progress + step.points : Math.min(this.goal, this.progress + step.points);
+      this.score += step.points; this.progress = this.zen || this.fly ? this.progress + step.points : Math.min(this.goal, this.progress + step.points);
       this.bestCascade = Math.max(this.bestCascade, cascade);
+      step.freed = step.cleared.filter(function (x) { return x.gem.b; }).length; this.freed += step.freed;
       step.falls = this._collapse();
       steps.push(step);
       cascade++;
@@ -126,16 +168,17 @@
     return steps;
   };
 
-  // Once per game (always in Zen) a board with no moves is rearranged instead of ending it. Gems keep their ids so the screen can slide them.
+  // Once per game (as often as needed in Zen and Butterflies) a board with no moves is rearranged instead of ending it. Gems keep their ids so the screen can slide them.
+  // Butterflies stay where they are.
   P.shuffle = function () {
-    if (this.shuffled && !this.zen) return false;
-    var all = [], tries = 0, i, j, t, self = this; this.shuffled = true;
-    this._each(function (x) { all.push(x); });
+    if (this.shuffled && !this.zen && !this.fly) return false;
+    var all = [], spots = [], tries = 0, i, j, t, self = this; this.shuffled = true;
+    this._each(function (x, r, c) { if (!x.b) { all.push(x); spots.push({ r: r, c: c }); } });
     do {
       // some sets of gems can't make a move however they lie, so after a while change the colours too
       if (++tries > 100) all.forEach(function (x) { if (!x.s) x.c = self._color(); });
       for (i = all.length - 1; i > 0; i--) { j = Math.floor(this.rng() * (i + 1)); t = all[i]; all[i] = all[j]; all[j] = t; }
-      for (i = 0; i < all.length; i++) this.g[Math.floor(i / N)][i % N] = all[i];
+      for (i = 0; i < all.length; i++) this.g[spots[i].r][spots[i].c] = all[i];
     } while (this._runs().length || this.findMoves().length < 3);
     return true;
   };
@@ -261,9 +304,10 @@
       }
       for (r = w; r >= 0; r--) holes.push({ r: r, c: c, fromR: r - w - 1 });
     }
+    var wanted = [], help; if (this.fly) this._each(function (x) { if (x.b) wanted.push(x.c); }); help = Math.max(HELP, .85 - this.moves * .01);
     // Early on, redraw a refill that would leave no moves. After `mercy` moves the luck of the draw is real.
     var tries = this.moves < this.mercy ? 30 : 2;
-    do holes.forEach(function (h) { self.g[h.r][h.c] = self._gem(self._color()); });
+    do holes.forEach(function (h) { self.g[h.r][h.c] = self._gem(wanted.length && self.rng() < help ? wanted[Math.floor(self.rng() * wanted.length)] : self._color()); });
     while (tries-- > 0 && !this._runs().length && !this.findMoves().length);
     holes.forEach(function (h) { falls.push({ gem: self.g[h.r][h.c], r: h.r, c: h.c, fromR: h.fromR, fresh: true }); });
     return falls;

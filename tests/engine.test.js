@@ -58,21 +58,23 @@ test('save and load round-trip; damaged saves are refused', () => {
   assert.ok(f.load(o)); assert.deepEqual(f.save(), e.save());
   for (const bad of [null, {}, { ...o, g: [] }, { ...o, v: 2 }, { ...o, g: o.g.map(() => [[9, null]]) }, { ...o, g: o.g.map(r => r.map(() => null)) }]) assert.equal(f.load(bad), false);
 });
-test('falls describe exactly where every gem ends up, over whole games', () => {
+for (const fly of [false, true]) test('steps describe exactly where every gem ends up, over whole games' + (fly ? ' of Butterflies' : ''), () => {
   for (let i = 0; i < 25; i++) {
-    const e = new Engine({ rng: rng(100 + i) }), pick = rng(i);
+    const e = new Engine({ rng: rng(100 + i), fly }), pick = rng(i);
     for (let t = 0; t < 80; t++) {
-      const m = e.findMoves(); if (!m.length) break;
+      const m = e.findMoves(); if (!m.length || e.over) break;
       const [a, b] = m[Math.floor(pick() * m.length)];
       const v = e.g.map(r => r.map(x => x.id)); [v[a.r][a.c], v[b.r][b.c]] = [v[b.r][b.c], v[a.r][a.c]];
       const steps = e.play(a, b); assert.ok(steps && steps.length);
       for (const s of steps) {
+        if (s.flown) { s.flown.forEach(x => { v[x.r][x.c] = x.gem.id; }); continue; }
+        if (s.hatched) { s.hatched.forEach(x => { assert.equal(x.r, 7); assert.equal(v[7][x.c], x.gem.id); assert.ok(x.gem.b); }); continue; }
         s.cleared.forEach(x => { assert.equal(v[x.r][x.c], x.gem.id); v[x.r][x.c] = 0; });
         s.made.forEach(x => { v[x.r][x.c] = x.gem.id; });
         s.falls.filter(f => !f.fresh).forEach(f => { assert.equal(v[f.fromR][f.c], f.gem.id); v[f.fromR][f.c] = 0; v[f.r][f.c] = f.gem.id; });
         s.falls.filter(f => f.fresh).forEach(f => { assert.ok(f.fromR < 0); assert.equal(v[f.r][f.c], 0); v[f.r][f.c] = f.gem.id; });
       }
-      assert.deepEqual(v, e.g.map(r => r.map(x => x.id))); assert.equal(e._runs().length, 0);
+      assert.deepEqual(v, e.g.map(r => r.map(x => x.id))); if (!e.over) assert.equal(e._runs().length, 0);
     }
   }
 });
@@ -90,6 +92,30 @@ test('Zen runs past the goal and shuffles whenever it is stuck', () => {
   for (let t = 0; t < 300; t++) { let m = e.findMoves(); if (!m.length) { assert.ok(e.shuffle()); m = e.findMoves(); } const [a, b] = m[Math.floor(pick() * m.length)]; assert.ok(e.play(a, b)); }
   assert.equal(e.progress, e.score); assert.ok(e.progress > 500);
   for (let i = 0; i < 3; i++) assert.equal(e.shuffle(), true);
+});
+const bugs = e => { const o = []; e._each((g, r, c) => { if (g.b) o.push([r, c]); }); return o; };
+test('butterflies climb one row a move, together, and one off the top ends the game', () => {
+  const e = board([[0, 0, 6], [0, 1, 6], [1, 2, 6]]); e.fly = true;
+  e.g[5][6].b = e.g[6][6].b = true; const ids = [e.g[5][6].id, e.g[6][6].id];
+  const s = e.play(at(1, 2), at(0, 2)); assert.equal(e.over, false);
+  assert.ok(s.some(x => x.flown)); assert.deepEqual([e.g[4][6].id, e.g[5][6].id], ids);
+  const f = board([[0, 0, 6], [0, 1, 6], [1, 2, 6]]); f.fly = true; f.g[0][7].b = true;
+  const last = f.play(at(1, 2), at(0, 2)).pop(); assert.equal(f.over, true); assert.equal(last.out.c, 7);
+});
+test('matching or blasting a butterfly frees it, even from the top row', () => {
+  let e = board([[0, 0, 6], [0, 1, 6], [1, 2, 6]]); e.fly = true; e.g[0][0].b = true;
+  assert.equal(e.catches(at(1, 2), at(0, 2)), 0); e.play(at(1, 2), at(0, 2)); assert.equal(e.freed, 1); assert.equal(e.over, false);
+  e = board([[4, 3, 6, 'flame'], [4, 4, 6], [3, 5, 6]]); e.fly = true; e.g[3][2].b = true;
+  assert.equal(e.catches(at(3, 5), at(4, 5)), 8); e.play(at(3, 5), at(4, 5)); assert.equal(e.freed, 1);
+});
+test('Butterflies starts with one, saves them, and leaves them put in a shuffle', () => {
+  const e = new Engine({ rng: rng(2), fly: true }); assert.equal(bugs(e).length, 1); assert.equal(bugs(e)[0][0], 7);
+  e.g[2][3].b = true; e.freed = 4; const was = bugs(e);
+  const f = new Engine({ fly: true }); assert.ok(f.load(JSON.parse(JSON.stringify(e.save())))); assert.deepEqual(bugs(f), was); assert.equal(f.freed, 4);
+  for (let i = 0; i < 3; i++) { assert.ok(f.shuffle()); assert.deepEqual(bugs(f), was); assert.ok(f.findMoves().length >= 3); }
+});
+test('Journey and Zen never have butterflies', () => {
+  for (const zen of [false, true]) { const e = new Engine({ rng: rng(8), zen }); for (let i = 0; i < 40; i++) { const m = e.findMoves(); if (!m.length) break; e.play(...m[0]); } assert.equal(bugs(e).length, 0); }
 });
 test('gems that cannot make a move get new colours in a shuffle', () => {
   const e = new Engine({ rng: rng(1) }); let n = 0;

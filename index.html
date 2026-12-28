@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="stage" class="at-title">
@@ -33,7 +33,7 @@
     <h1>Dodo<br>Gems</h1>
     <p id="intro">A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.</p>
     <button id="bPlay" class="big" disabled>Loading</button>
-    <button id="bNew" class="big plain">Start again</button><button id="bZen" class="big plain">Zen</button>
+    <button id="bNew" class="big plain">Start again</button><button id="bZen" class="big plain">Zen</button><button id="bFly" class="big plain">Butterflies</button>
     <div class="row"><button id="bWho" class="plain">Change player</button><button id="bScores" class="plain">Top scores</button><button id="bFull" class="plain">Full screen</button></div>
   </div>
 
@@ -48,7 +48,7 @@
     <button id="bQuit" class="plain">Title screen</button>
   </div>
   <div id="over" class="card">
-    <h3>No more moves</h3>
+    <h3 id="overTitle">No more moves</h3>
     <div class="sum" id="overScore"></div><p id="overText"></p>
     <button class="big again">Play again</button>
     <div class="ends"><button class="plain swap">Change player</button><button class="plain top">Top scores</button></div>
@@ -71,9 +71,9 @@
     <button id="bPlacesBack" class="plain">Back</button>
   </div>
   <div id="scores" class="card">
-    <h3>Top scores</h3>
+    <h3 id="scoresTitle">Top scores</h3>
     <div id="scoreList"></div>
-    <button id="bScoresBack" class="big">Back</button>
+    <button id="bScoresBack" class="big">Back</button><button id="bScoresOther" class="plain">Butterflies</button>
   </div>
   <div id="won">
     <div class="photo"><canvas id="postcard" width="960" height="540"></canvas><span id="cardName">Le Morne</span></div>
@@ -81,6 +81,6 @@
   </div>
 </div>
 <script src="js/sfx-map.js?v=2"></script><script src="js/voice-map.js?v=2"></script>
-<script src="js/engine.js?v=4"></script><script src="js/players.js?v=3"></script><script src="js/scene.js?v=3"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=6"></script>
+<script src="js/engine.js?v=5"></script><script src="js/players.js?v=4"></script><script src="js/scene.js?v=3"></script><script src="js/audio.js?v=2"></script><script src="js/game.js?v=7"></script>
 </body>
 </html>
