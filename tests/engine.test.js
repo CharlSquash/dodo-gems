@@ -85,6 +85,12 @@ test('a stuck board is shuffled once, keeping its gems', () => {
     const f = new Engine(); f.load(JSON.parse(JSON.stringify(e.save()))); assert.equal(f.shuffle(), false);
   }
 });
+test('Zen runs past the goal and shuffles whenever it is stuck', () => {
+  const e = new Engine({ rng: rng(3), goal: 500, zen: true }), pick = rng(4);
+  for (let t = 0; t < 300; t++) { let m = e.findMoves(); if (!m.length) { assert.ok(e.shuffle()); m = e.findMoves(); } const [a, b] = m[Math.floor(pick() * m.length)]; assert.ok(e.play(a, b)); }
+  assert.equal(e.progress, e.score); assert.ok(e.progress > 500);
+  for (let i = 0; i < 3; i++) assert.equal(e.shuffle(), true);
+});
 test('gems that cannot make a move get new colours in a shuffle', () => {
   const e = new Engine({ rng: rng(1) }); let n = 0;
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) e.g[r][c].c = n++ < 2 ? 1 : 0;

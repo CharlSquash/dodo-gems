@@ -3,6 +3,8 @@
 A match-3 game for the TV, set in Mauritius. Formerly Crown Jewels. Plain HTML, CSS and JavaScript with no build step
 and no packages to install. Each Journey level is a place and a day there,
 from sunrise to nightfall: Le Morne, then Chamarel, which opens after a first win.
+Zen is the endless mode: no goal, unlimited shuffles, days that follow each other, its own save (`player.zen`) and no
+top scores. It is on when `engine.zen` is set.
 
 ## Hard limits
 

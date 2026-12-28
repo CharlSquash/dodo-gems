@@ -7,6 +7,7 @@
     opts = opts || {};
     this.rng = opts.rng || Math.random;
     this.goal = opts.goal || 12000;
+    this.zen = !!opts.zen; // endless: no goal, and as many shuffles as it takes
     this.mercy = opts.mercy === undefined ? 40 : opts.mercy;
     this.reset();
   }
@@ -115,7 +116,7 @@
     while (step) {
       step.cascade = cascade;
       step.points = Math.round(step.base * (1 + (cascade - 1) * 0.5) / 10) * 10;
-      this.score += step.points; this.progress = Math.min(this.goal, this.progress + step.points);
+      this.score += step.points; this.progress = this.zen ? this.progress + step.points : Math.min(this.goal, this.progress + step.points);
       this.bestCascade = Math.max(this.bestCascade, cascade);
       step.falls = this._collapse();
       steps.push(step);
@@ -125,9 +126,9 @@
     return steps;
   };
 
-  // Once per game a board with no moves is rearranged instead of ending it. Gems keep their ids so the screen can slide them.
+  // Once per game (always in Zen) a board with no moves is rearranged instead of ending it. Gems keep their ids so the screen can slide them.
   P.shuffle = function () {
-    if (this.shuffled) return false;
+    if (this.shuffled && !this.zen) return false;
     var all = [], tries = 0, i, j, t, self = this; this.shuffled = true;
     this._each(function (x) { all.push(x); });
     do {

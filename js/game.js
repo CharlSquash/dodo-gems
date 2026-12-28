@@ -4,7 +4,7 @@
   var N = Engine.N, CELL = 129, OFF = 68, SIZE = N * CELL + OFF * 2, GOAL = 8000, GEM = 132, sharp = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * (window.devicePixelRatio || 1) > 1.3, FRAMES = 20;
   var COL = ['#ff2d55', '#ff9a1f', '#ffe14a', '#2fe36a', '#3d8bff', '#c04dff', '#eaf4ff', '#ff7de0'];
   var CALLS = [null, null, null, ['Good!', 'good', ''], ['Excellent!', 'excellent', ''], ['Awesome!', 'awesome', 't2'], ['Spectacular!', 'spectacular', 't2'], ['Extraordinary!', 'extraordinary', 't3'], ['Unbelievable!', 'unbelievable', 't3']];
-  var PLACES = Scene.PLACES, START_TIP = 'Swap two neighbours to line up three.';
+  var PLACES = Scene.PLACES, START_TIP = 'Swap two neighbours to line up three.', ZEN_TIP = START_TIP + ' Zen never ends, so take your time.';
   var TEACH = { flame: 'Flame gem: match it to blow up the gems around it.', star: 'Star gem: match it to clear its row and column.', prism: 'Prism: swap it with any gem to clear all of that colour.' };
   var $ = function (id) { return document.getElementById(id); };
   var stage = $('stage'), board = $('board'), g = board.getContext('2d'), wrap = $('boardWrap');
@@ -52,12 +52,21 @@
     for (i = 0; i <= 24; i++) { a = Math.PI * (1 - i / 24); x.globalAlpha = i % 6 ? .6 : .95; x.beginPath(); x.arc(460 + Math.cos(a) * Scene.RX, 490 - Math.sin(a) * Scene.RY, i % 6 ? 5 : 9, 0, 7); x.fill(); }
   }
   /* The level bar is the day itself: the sun's place on its path and the light on the island. */
-  var skies = document.querySelectorAll('.sky'), STOPS = [0, .25, .52, .82, 1];
+  var skies = document.querySelectorAll('.sky'), STOPS = [0, .25, .52, .82, 1], LAP = 1.15;
+  // In Zen the days follow each other: from 1 to LAP night fades into sunrise while the sun crosses back below the horizon.
   function setDay(p) {
+    if (p > 1) return dawn((p - 1) / (LAP - 1));
     var i = 0, k; while (i < 3 && p >= STOPS[i + 1]) i++;
     var f = Math.max(0, Math.min(1, (p - STOPS[i]) / (STOPS[i + 1] - STOPS[i])));
     for (k = 0; k < 5; k++) { skies[k].style.display = k === i || (k === i + 1 && f > .01) ? 'block' : 'none'; skies[k].style.opacity = k === i + 1 ? f : 1; }
-    var a = Math.PI * (1 - Math.max(.035, Math.min(1.03, p)));
+    putSun(Math.max(.035, Math.min(1.03, p)));
+  }
+  function dawn(f) {
+    for (var k = 0; k < 5; k++) { skies[k].style.display = k % 4 ? 'none' : 'block'; skies[k].style.opacity = k ? 1 - f : 1; }
+    putSun(f < .5 ? 1.03 + f * .2 : .035 - (1 - f) * .3);
+  }
+  function putSun(p) {
+    var a = Math.PI * (1 - p);
     $('sun').style.transform = 'translate(' + (Scene.CX + Math.cos(a) * Scene.RX) + 'px,' + (Scene.HORIZON - Math.sin(a) * Scene.RY) + 'px)';
   }
   var dayShown = 0, scenery = -1;
@@ -118,17 +127,19 @@
       tween(A, { x: b.c, y: b.r }, .13); tween(B, { x: a.c, y: a.r }, .13, out, function () { Sound.fx('bad'); tween(A, { x: a.c, y: a.r }, .13); tween(B, { x: b.c, y: b.r }, .13, out, function () { busy = false; next(); }); });
       return;
     }
-    Sound.played(); var me = players.me(); me.best = Math.max(me.best, engine.score);
+    Sound.played(); var me = players.me(); if (!engine.zen) me.best = Math.max(me.best, engine.score);
     // a finished game is banked now, so switching the TV off during the last animation can't lose it
     target = engine.score;
-    if (engine.progress >= GOAL) {
+    if (engine.zen) keep();
+    else if (engine.progress >= GOAL) {
       var extra = engine.finale(); if (extra.length) extra[0].finale = true; extra.forEach(function (s) { s.extra = true; }); steps = steps.concat(extra);
       opened = me.open < PLACES.length && me.place === me.open - 1 ? PLACES[me.open++] : ''; rank = players.bank(engine, GOAL);
-    } else if (!engine.findMoves().length && engine.shuffled) rank = players.bank(engine, GOAL); else me.game = engine.save();
+    } else if (!engine.findMoves().length && engine.shuffled) rank = players.bank(engine, GOAL); else keep();
     persist();
     if (engine.moves > 2 && tipLeft <= 0) $('tip').className = '';
     tween(A, { x: b.c, y: b.r }, .15); tween(B, { x: a.c, y: a.r }, .15, out, function () { act(steps, 0); });
   }
+  function keep() { players.me()[engine.zen ? 'zen' : 'game'] = engine.save(); }
   function act(steps, i) {
     var s = steps[i], wait = 0, n; if (!s) return settle(); n = s.cascade;
     if (s.finale) { s.finale = false; Sound.fx('forge'); Sound.heat(1.5); call('Nightfall!', 't2'); dodo('hop'); after(1, function () { act(steps, i); }); return; }
@@ -138,7 +149,7 @@
     Sound.fx('match' + Math.min(9, n - 1 + (s.cleared.length > 6 ? 1 : 0)));
     var bolt = null;
     s.blasts.forEach(function (b, k) { if (b.type === 'prism') bolt = b; after(k * .07, function () { blast(b); }); wait = Math.max(wait, k * .07 + (b.type === 'prism' || b.type === 'cataclysm' ? .75 : .2)); });
-    Sound.heat((n - 1) * .3 + s.blasts.length * .35 + (s.made.length ? .15 : 0));
+    if (!engine.zen) Sound.heat((n - 1) * .3 + s.blasts.length * .35 + (s.made.length ? .15 : 0));
     s.cleared.forEach(function (x) {
       var sp = sprites[x.gem.id], m = into[x.r * N + x.c], d = 0; if (!sp) return;
       if (bolt && x.gem.c === bolt.color) { d = rnd(.08, .6); after(d, function () { beams.push({ x: X(bolt.c), y: X(bolt.r), x2: X(x.c), y2: X(x.r), k: x.gem.c, t: 0, life: .3 }); sp.w = 1; }); d += .08; }
@@ -170,13 +181,13 @@
     });
   }
   function settle() {
-    if (engine.progress >= GOAL) return win();
+    if (!engine.zen && engine.progress >= GOAL) return win();
     if (!engine.findMoves().length) { if (!engine.shuffle()) { after(.5, lose); return; } return shuffled(); }
     busy = false; next();
   }
   function shuffled() {
-    players.me().game = engine.save(); persist(); busy = true; queued = null;
-    call('No moves. Shuffle!', 'small'); tip('You get one shuffle in each game.', 7); Sound.fx('prism', .7);
+    keep(); persist(); busy = true; queued = null;
+    call('No moves. Shuffle!', 'small'); tip(engine.zen ? 'Zen shuffles as often as you need.' : 'You get one shuffle in each game.', 7); Sound.fx('prism', .7);
     after(.7, function () { engine._each(function (gem, r, c) { tween(sprites[gem.id], { x: c, y: r }, .7, out); }); });
     after(1.6, function () { sel = null; busy = false; next(); });
   }
@@ -186,23 +197,26 @@
 
   /* ---------- screens ---------- */
   function show(id, on) { var e = $(id); e.className = e.className.replace(/ ?\bon\b/, '') + (on ? ' on' : ''); }
-  function best() { var me = players.me(); $('best').textContent = me.name + (Math.max(bestWas, target) ? ', best ' + num(Math.max(bestWas, target)) : ''); }
+  function best() { var me = players.me(); if (engine.zen) { $('best').textContent = me.name + ', Zen day ' + (1 + Math.floor(engine.progress / GOAL / LAP)); return; } $('best').textContent = me.name + (Math.max(bestWas, target) ? ', best ' + num(Math.max(bestWas, target)) : ''); }
   function placed() { return rank && rank <= ROWS ? ' Number ' + rank + ' in the top scores.' : ''; }
   function clearAll() { timers = []; tweens = []; parts = []; rings = []; beams = []; pops = []; sel = hint = queued = down = null; shake = 0; }
   // Continues the saved game, or starts one: straight away at Le Morne until there is a choice of places.
   function play() { var me = players.me(); if (!me) return who(play); if (me.game) start(true); else if (me.open > 1) places(); else start(false, 0); }
-  function start(resume, where) {
-    var me = players.me();
+  // Zen has its own save, never touches the scores, and is set wherever the player last went.
+  function zen() { if (!players.me()) return who(zen); start(true, undefined, true); }
+  function start(resume, where, endless) {
+    var me = players.me(), saved = endless ? me.zen : me.game; engine.zen = !!endless;
     Sound.unlock(); clearAll(); closeAll();
-    if (!(resume && me.game && engine.load(me.game))) { if (me.game) players.bank(me.game, GOAL); if (where !== undefined) me.place = where; engine.reset(); persist(); taught = {}; }
+    if (!(resume && saved && engine.load(saved))) { if (saved && !endless) players.bank(saved, GOAL); if (where !== undefined) me.place = where; engine.reset(); persist(); taught = {}; }
     setPlace(me.place);
-    fireworks = 0; dodo(''); $('boardBg').style.opacity = 1; stage.className = ''; mode = 'play'; busy = true; idle = 0; shown = target = engine.score; bestWas = me.best; dayShown = engine.progress / GOAL; setDay(dayShown); $('score').textContent = num(shown); best();
-    tip(START_TIP, 0); if (engine.moves >= 3) $('tip').className = ''; deal(true);
+    fireworks = 0; dodo(''); $('boardBg').style.opacity = 1; stage.className = ''; mode = 'play'; busy = true; idle = 0; shown = target = engine.score; bestWas = me.best; dayShown = engine.progress / GOAL; setDay(dayShown % LAP); $('score').textContent = num(shown); best();
+    tip(endless ? ZEN_TIP : START_TIP, 0); if (engine.moves >= 3) $('tip').className = ''; deal(true);
     after(.5, function () { if (!me.place) Sound.say('welcome', true); Sound.played(); }); after(1.15, settle);
   }
   function title() {
-    var me = players.me(), game = me ? me.game : store.game; clearAll(); mode = 'title'; stage.className = 'at-title'; closeAll(); asked = false; dodo(''); setPlace(me ? me.place : 0);
+    var me = players.me(), game = me ? me.game : store.game; clearAll(); mode = 'title'; dayShown %= LAP; stage.className = 'at-title'; closeAll(); asked = false; dodo(''); setPlace(me ? me.place : 0);
     $('intro').textContent = me ? 'Playing as ' + me.name + (me.best ? '. Your best is ' + num(me.best) + '.' : '. Fill the sky from sunrise to nightfall.') : 'A day at Le Morne, Mauritius. Fill the sky from sunrise to nightfall.';
+    $('intro').style.whiteSpace = me && game ? 'nowrap' : ''; // with a saved game the buttons need the height a second line would take
     $('bPlay').textContent = game ? 'Continue' : 'Play'; $('bPlay').disabled = false; $('bNew').textContent = 'Start again'; $('bWho').style.display = store.players.length ? 'inline-block' : 'none'; $('bNew').style.display = me && game ? 'inline-block' : 'none';
   }
   function menu(on) { if (on && mode !== 'play') return; mode = on ? 'menu' : 'play'; show('menu', on); show('veil', on); }
@@ -279,7 +293,7 @@
   function setPlace(i) {
     if (i === scenery) return; scenery = i;
     $('placeName').textContent = $('cardName').textContent = PLACES[i]; $('boat').style.display = i ? 'none' : 'block';
-    var n = 0, p = mode === 'title' ? .8 : engine.progress / GOAL, first = 0; while (first < 3 && p >= STOPS[first + 1]) first++;
+    var n = 0, p = mode === 'title' ? .8 : engine.progress / GOAL % LAP, first = 0; while (first < 3 && p >= STOPS[first + 1]) first++;
     Scene.paint(skies[first], first, i); Scene.paint(skies[first + 1], first + 1, i);
     [0, 1, 2, 3, 4].forEach(function (k) { if (k !== first && k !== first + 1) setTimeout(function () { if (scenery === i) Scene.paint(skies[k], k, i); }, 60 * ++n); });
     setTimeout(function () { if (scenery === i) Scene.paint($('postcard'), 3, i); }, 300);
@@ -306,7 +320,7 @@
   function tap(id, f) { $(id).addEventListener('click', function () { Sound.unlock(); Sound.fx('click'); f(); this.blur(); }); }
   function giveHint() { if (busy || mode !== 'play') return; var m = engine.findMoves(); hint = m[Math.floor(Math.random() * m.length)]; idle = 0; Sound.fx('hint'); }
   function full() { var d = document, e = d.documentElement; if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else { var f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) { var p = f.call(e); if (p && p.catch) p.catch(function () {}); } } }
-  tap('bPlay', play); tap('bPlaces', places); tap('bPlacesBack', close);
+  tap('bPlay', play); tap('bZen', zen); tap('bPlaces', places); tap('bPlacesBack', close);
   tap('bNew', function () { if (!asked) { asked = true; $('bNew').textContent = 'Are you sure?'; return; } if (players.me().open > 1) places(); else start(false); }); tap('bFull', full); tap('bHint', giveHint); tap('bMenu', function () { menu(true); }); tap('bWho', function () { who(title); }); tap('bScores', scores); tap('bWhoBack', close); tap('bScoresBack', close); tap('bAdd', function () { edit(null); }); tap('bSave', save); tap('bRemove', remove); tap('bEditBack', leaveEdit); tap('bSpace', function () { type(' '); }); tap('bDel', function () { type('del'); });
   each('.swap', function (b) { click(b, function () { who(function () { under = null; play(); }); }); }); each('.top', function (b) { click(b, scores); });
   tap('bBack', function () { menu(false); }); tap('bQuit', title);
@@ -379,7 +393,7 @@
     if (mode === 'title') { dayShown += (.8 - dayShown) * Math.min(1, dt * 1.5); if (tick % 6 === 0) setDay(dayShown); return; }
     if (fireworks) rocket(dt);
     if (shown < target) { shown = Math.min(target, shown + Math.max(2, (target - shown) * dt * 5)); $('score').textContent = num(shown); best(); }
-    var p = engine.progress / GOAL; if (Math.abs(p - dayShown) > .0008) { dayShown += (p - dayShown) * Math.min(1, dt * 2); if (tick % 3 === 0) setDay(dayShown); }
+    var p = engine.progress / GOAL; if (Math.abs(p - dayShown) > .0008) { dayShown += (p - dayShown) * Math.min(1, dt * 2); if (tick % 3 === 0) setDay(dayShown % LAP); }
     if (tipLeft > 0 && mode === 'play' && !busy) { tipLeft -= dt; if (tipLeft <= 0) $('tip').className = ''; }
     if (mode === 'play' && !busy) { idle += dt; if (idle > 12 && !hint) { giveHint(); } }
     if (sel) { o = sprites[engine.at(sel.r, sel.c).id]; if (o) o.spin += dt * 16; }
@@ -397,5 +411,5 @@
     title(); requestAnimationFrame(frame);
   }
   Sound.load(); gems.onload = boot; gems.src = sharp ? 'assets/gems-4k.png' : 'assets/gems.png';
-  if (/[?&]test\b/.test(location.search)) window.TEST = { engine: engine, start: start, press: press, deal: deal, win: win, lose: lose, state: function () { return { mode: mode, busy: busy, quality: quality, slow: slow, sprites: Object.keys(sprites).length, sound: Sound.state() }; }, step: frame, setDay: setDay };
+  if (/[?&]test\b/.test(location.search)) window.TEST = { engine: engine, start: start, zen: zen, press: press, deal: deal, win: win, lose: lose, state: function () { return { mode: mode, busy: busy, quality: quality, slow: slow, sprites: Object.keys(sprites).length, sound: Sound.state() }; }, step: frame, setDay: setDay };
 })();

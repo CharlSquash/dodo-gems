@@ -28,7 +28,7 @@
   P.add = function (name) {
     if (this.s.players.length >= MAX) return null;
     var id = 1 + Math.max.apply(null, [0].concat(this.s.players.map(function (p) { return p.id; })));
-    this.s.players.push({ id: id, name: name, best: 0, game: null, place: 0, open: 1 }); return id;
+    this.s.players.push({ id: id, name: name, best: 0, game: null, zen: null, place: 0, open: 1 }); return id;
   };
   P.rename = function (id, name) { this.get(id).name = name; };
   P.remove = function (id) {
